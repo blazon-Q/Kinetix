@@ -1,0 +1,379 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredSport', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'homeLat', 'homeLng', 'homeLabel', 'preferredSport', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.preferredSport in ['run', 'cycle']
+        && (!('email' in data) || (data.email is string && data.email.size() <= 256))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('homeLat' in data) || (data.homeLat is number && data.homeLat >= -90 && data.homeLat <= 90))
+        && (!('homeLng' in data) || (data.homeLng is number && data.homeLng >= -180 && data.homeLng <= 180))
+        && (!('homeLabel' in data) || (data.homeLabel is string && data.homeLabel.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAthleteCard(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'totalDistanceMeters', 'totalRaces', 'preferredSport', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'totalDistanceMeters', 'totalRaces', 'preferredSport', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.totalDistanceMeters is number && data.totalDistanceMeters >= 0 && data.totalDistanceMeters <= 100000000
+        && data.totalRaces is int && data.totalRaces >= 0 && data.totalRaces <= 100000
+        && data.preferredSport in ['run', 'cycle']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['userId', 'mode', 'sport', 'difficulty', 'title', 'distanceMeters', 'durationSeconds', 'avgPaceSecPerKm', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'mode', 'sport', 'difficulty', 'title', 'distanceMeters', 'durationSeconds', 'avgPaceSecPerKm', 'finishLineLabel', 'rank', 'playerCount', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.mode in ['solo', 'connect', 'room']
+        && data.sport in ['run', 'cycle']
+        && data.difficulty in ['casual', 'tempo', 'endurance']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 1000000
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 864000
+        && data.avgPaceSecPerKm is number && data.avgPaceSecPerKm >= 0 && data.avgPaceSecPerKm <= 10000
+        && (!('finishLineLabel' in data) || (data.finishLineLabel is string && data.finishLineLabel.size() <= 160))
+        && (!('rank' in data) || (data.rank is int && data.rank >= 1 && data.rank <= 100))
+        && (!('playerCount' in data) || (data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConnectSession(data) {
+      return data.keys().hasAll(['hostId', 'sport', 'difficulty', 'targetDistanceMeters', 'status', 'maxPlayers', 'participantIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['hostId', 'sport', 'difficulty', 'targetDistanceMeters', 'status', 'maxPlayers', 'participantIds', 'briefing', 'createdAt', 'updatedAt'])
+        && isValidId(data.hostId)
+        && data.sport in ['run', 'cycle']
+        && data.difficulty in ['casual', 'tempo', 'endurance']
+        && data.targetDistanceMeters is number && data.targetDistanceMeters >= 500 && data.targetDistanceMeters <= 100000
+        && data.status in ['waiting', 'active', 'finished']
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 12
+        && data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 12
+        && data.participantIds[0] is string
+        && (!('briefing' in data) || (data.briefing is string && data.briefing.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectParticipant(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'cityLabel', 'lat', 'lng', 'distanceMeters', 'progressPct', 'finished', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'cityLabel', 'lat', 'lng', 'distanceMeters', 'progressPct', 'finished', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.cityLabel is string && data.cityLabel.size() <= 80
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 1000000
+        && data.progressPct is number && data.progressPct >= 0 && data.progressPct <= 100
+        && data.finished is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomInvite(data) {
+      return data.keys().hasAll(['roomId', 'joinProof', 'hostId', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'joinProof', 'hostId', 'createdAt'])
+        && isValidId(data.roomId)
+        && isValidId(data.joinProof)
+        && data.joinProof.size() >= 16 && data.joinProof.size() <= 64
+        && isValidId(data.hostId)
+        && data.hostId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrivateRoom(data) {
+      return data.keys().hasAll(['roomCode', 'joinProof', 'hostId', 'name', 'sport', 'difficulty', 'scheduledTime', 'status', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'joinProof', 'lastJoinProof', 'hostId', 'name', 'sport', 'difficulty', 'scheduledTime', 'status', 'finishLineLat', 'finishLineLng', 'finishLineName', 'finishLineRationale', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.roomCode is string && data.roomCode.size() >= 6 && data.roomCode.size() <= 12 && data.roomCode.matches('^[A-Z0-9]+$')
+        && isValidId(data.joinProof) && data.joinProof.size() >= 16 && data.joinProof.size() <= 64
+        && (!('lastJoinProof' in data) || (data.lastJoinProof is string && data.lastJoinProof.size() <= 64))
+        && isValidId(data.hostId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.sport in ['run', 'cycle']
+        && data.difficulty in ['casual', 'tempo', 'endurance']
+        && data.scheduledTime is string && data.scheduledTime.size() >= 1 && data.scheduledTime.size() <= 64
+        && data.status in ['lobby', 'active', 'finished']
+        && (!('finishLineLat' in data) || (data.finishLineLat is number && data.finishLineLat >= -90 && data.finishLineLat <= 90))
+        && (!('finishLineLng' in data) || (data.finishLineLng is number && data.finishLineLng >= -180 && data.finishLineLng <= 180))
+        && (!('finishLineName' in data) || (data.finishLineName is string && data.finishLineName.size() <= 160))
+        && (!('finishLineRationale' in data) || (data.finishLineRationale is string && data.finishLineRationale.size() <= 400))
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 12
+        && data.memberIds[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'homeLat', 'homeLng', 'homeLabel', 'currentLat', 'currentLng', 'distanceMeters', 'progressPct', 'ready', 'finished', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'homeLat', 'homeLng', 'homeLabel', 'currentLat', 'currentLng', 'distanceMeters', 'routeDistanceMeters', 'progressPct', 'ready', 'finished', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.homeLat is number && data.homeLat >= -90 && data.homeLat <= 90
+        && data.homeLng is number && data.homeLng >= -180 && data.homeLng <= 180
+        && data.homeLabel is string && data.homeLabel.size() <= 160
+        && data.currentLat is number && data.currentLat >= -90 && data.currentLat <= 90
+        && data.currentLng is number && data.currentLng >= -180 && data.currentLng <= 180
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 1000000
+        && (!('routeDistanceMeters' in data) || (data.routeDistanceMeters is number && data.routeDistanceMeters >= 0 && data.routeDistanceMeters <= 1000000))
+        && data.progressPct is number && data.progressPct >= 0 && data.progressPct <= 100
+        && data.ready is bool
+        && data.finished is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profiles (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'homeLat', 'homeLng', 'homeLabel', 'preferredSport', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Public Athlete Cards (no PII)
+    match /athletes/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().uid is string;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidAthleteCard(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidAthleteCard(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'totalDistanceMeters', 'totalRaces', 'preferredSport', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Activities (Strava-style saved tracking logs)
+    match /activities/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(activityId)
+        && isValidActivity(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(activityId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Global Connect Sessions
+    match /connectSessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId);
+      allow list: if isSignedIn() && (existing().status in ['waiting', 'active'] || request.auth.uid in existing().participantIds);
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidConnectSession(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().participantIds.size() == 1
+        && incoming().participantIds[0] == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidConnectSession(incoming())
+        && existing().status != 'finished'
+        && incoming().hostId == existing().hostId
+        && incoming().sport == existing().sport
+        && incoming().difficulty == existing().difficulty
+        && incoming().targetDistanceMeters == existing().targetDistanceMeters
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status in ['waiting', 'active']
+            && existing().participantIds.size() < existing().maxPlayers
+            && !(request.auth.uid in existing().participantIds)
+            && incoming().participantIds.hasAll(existing().participantIds)
+            && incoming().participantIds.size() == existing().participantIds.size() + 1
+            && request.auth.uid in incoming().participantIds
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantIds', 'updatedAt'])
+          )
+          || (
+            existing().hostId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'briefing', 'updatedAt'])
+          )
+          || (
+            request.auth.uid in existing().participantIds
+            && incoming().status == 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(sessionId) && existing().hostId == request.auth.uid;
+
+      match /participants/{participantId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(participantId)
+          && request.auth.uid in get(/databases/$(database)/documents/connectSessions/$(sessionId)).data.participantIds;
+        allow list: if isSignedIn()
+          && isValidId(sessionId)
+          && request.auth.uid in get(/databases/$(database)/documents/connectSessions/$(sessionId)).data.participantIds;
+        allow create: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && isValidConnectParticipant(incoming())
+          && request.auth.uid in get(/databases/$(database)/documents/connectSessions/$(sessionId)).data.participantIds
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && isValidConnectParticipant(incoming())
+          && request.auth.uid in get(/databases/$(database)/documents/connectSessions/$(sessionId)).data.participantIds
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'cityLabel', 'distanceMeters', 'progressPct', 'finished', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid;
+      }
+    }
+
+    // 5. Private Friend Room Invites (never listable; lookup only by SHA-256(roomCode:passkey))
+    match /roomInvites/{inviteKey} {
+      allow get: if isSignedIn() && isValidId(inviteKey);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(inviteKey)
+        && isValidRoomInvite(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(inviteKey) && existing().hostId == request.auth.uid;
+    }
+
+    // 6. Private Locality Rooms (strangers cannot read, list, or join without cryptographic joinProof)
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && (request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberIds);
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidPrivateRoom(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().memberIds.size() == 1
+        && incoming().memberIds[0] == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidPrivateRoom(incoming())
+        && existing().status != 'finished'
+        && incoming().hostId == existing().hostId
+        && incoming().roomCode == existing().roomCode
+        && incoming().joinProof == existing().joinProof
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            !(request.auth.uid in existing().memberIds)
+            && existing().memberIds.size() < 12
+            && incoming().lastJoinProof == existing().joinProof
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && incoming().memberIds.size() == existing().memberIds.size() + 1
+            && request.auth.uid in incoming().memberIds
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'lastJoinProof', 'updatedAt'])
+          )
+          || (
+            existing().hostId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scheduledTime', 'finishLineLat', 'finishLineLng', 'finishLineName', 'finishLineRationale', 'updatedAt'])
+          )
+          || (
+            request.auth.uid in existing().memberIds
+            && incoming().status == 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(roomId) && existing().hostId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds;
+        allow list: if isSignedIn()
+          && isValidId(roomId)
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds;
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidRoomMember(incoming())
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidRoomMember(incoming())
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['homeLat', 'homeLng', 'homeLabel', 'currentLat', 'currentLng', 'distanceMeters', 'routeDistanceMeters', 'progressPct', 'ready', 'finished', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid;
+      }
+    }
+  }
+}

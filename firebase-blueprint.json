@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private athlete profile and saved home base coordinates.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "homeLat": { "type": "number" },
+        "homeLng": { "type": "number" },
+        "homeLabel": { "type": "string", "maxLength": 160 },
+        "preferredSport": { "type": "string", "enum": ["run", "cycle"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredSport", "createdAt", "updatedAt"]
+    },
+    "AthleteCard": {
+      "title": "AthleteCard",
+      "description": "Public athlete leaderboard summary without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "totalDistanceMeters": { "type": "number" },
+        "totalRaces": { "type": "integer" },
+        "preferredSport": { "type": "string", "enum": ["run", "cycle"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "totalDistanceMeters", "totalRaces", "preferredSport", "updatedAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Completed Strava-style tracked run or cycle activity.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["solo", "connect", "room"] },
+        "sport": { "type": "string", "enum": ["run", "cycle"] },
+        "difficulty": { "type": "string", "enum": ["casual", "tempo", "endurance"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "distanceMeters": { "type": "number" },
+        "durationSeconds": { "type": "integer" },
+        "avgPaceSecPerKm": { "type": "number" },
+        "finishLineLabel": { "type": "string", "maxLength": 160 },
+        "rank": { "type": "integer" },
+        "playerCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "sport", "difficulty", "title", "distanceMeters", "durationSeconds", "avgPaceSecPerKm", "createdAt"]
+    },
+    "ConnectSession": {
+      "title": "ConnectSession",
+      "description": "Global online matchmaking session allocated by sport and difficulty.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sport": { "type": "string", "enum": ["run", "cycle"] },
+        "difficulty": { "type": "string", "enum": ["casual", "tempo", "endurance"] },
+        "targetDistanceMeters": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished"] },
+        "maxPlayers": { "type": "integer" },
+        "participantIds": { "type": "array" },
+        "briefing": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "sport", "difficulty", "targetDistanceMeters", "status", "maxPlayers", "participantIds", "createdAt", "updatedAt"]
+    },
+    "ConnectParticipant": {
+      "title": "ConnectParticipant",
+      "description": "Online athlete participating in a global Connect race.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "cityLabel": { "type": "string", "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "distanceMeters": { "type": "number" },
+        "progressPct": { "type": "number" },
+        "finished": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "cityLabel", "lat", "lng", "distanceMeters", "progressPct", "finished", "updatedAt"]
+    },
+    "PrivateRoom": {
+      "title": "PrivateRoom",
+      "description": "Invite-only locality room for trusted friends with AI common finish line.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "joinProof": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastJoinProof": { "type": "string", "maxLength": 64 },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "sport": { "type": "string", "enum": ["run", "cycle"] },
+        "difficulty": { "type": "string", "enum": ["casual", "tempo", "endurance"] },
+        "scheduledTime": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["lobby", "active", "finished"] },
+        "finishLineLat": { "type": "number" },
+        "finishLineLng": { "type": "number" },
+        "finishLineName": { "type": "string", "maxLength": 160 },
+        "finishLineRationale": { "type": "string", "maxLength": 400 },
+        "memberIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "joinProof", "hostId", "name", "sport", "difficulty", "scheduledTime", "status", "memberIds", "createdAt", "updatedAt"]
+    },
+    "RoomInvite": {
+      "title": "RoomInvite",
+      "description": "Secret lookup doc keyed by SHA-256(roomCode:passkey) so strangers cannot join.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinProof": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "joinProof", "hostId", "createdAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Friend inside a private room with their home starting point and live position.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "homeLat": { "type": "number" },
+        "homeLng": { "type": "number" },
+        "homeLabel": { "type": "string", "maxLength": 160 },
+        "currentLat": { "type": "number" },
+        "currentLng": { "type": "number" },
+        "distanceMeters": { "type": "number" },
+        "routeDistanceMeters": { "type": "number" },
+        "progressPct": { "type": "number" },
+        "ready": { "type": "boolean" },
+        "finished": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "homeLat", "homeLng", "homeLabel", "currentLat", "currentLng", "distanceMeters", "progressPct", "ready", "finished", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private athlete profile with PII and default home location."
+    },
+    "/athletes/{userId}": {
+      "schema": { "$ref": "#/entities/AthleteCard" },
+      "description": "Public athlete leaderboard summary."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "User's completed Strava-style tracked runs and rides."
+    },
+    "/connectSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ConnectSession" },
+      "description": "Global online Connect race sessions matched by sport and difficulty."
+    },
+    "/connectSessions/{sessionId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/ConnectParticipant" },
+      "description": "Real-time participant telemetry inside a Connect session."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PrivateRoom" },
+      "description": "Private locality room for trusted friends."
+    },
+    "/roomInvites/{inviteKey}": {
+      "schema": { "$ref": "#/entities/RoomInvite" },
+      "description": "Hashed invite lookup ensuring strangers cannot discover or join private rooms."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Room members, their home start coordinates, and live race progress."
+    }
+  }
+}

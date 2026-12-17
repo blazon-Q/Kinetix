@@ -1,0 +1,6 @@
+{
+  "name": "PaceGrid — Multiplayer Real-World Run & Cycle Game",
+  "description": "Connect with athletes worldwide or race friends from your own homes to an AI-generated common finish line with real-time Strava-style GPS tracking and Google Maps.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
