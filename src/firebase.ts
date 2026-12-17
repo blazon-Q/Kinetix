@@ -1,9 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -93,52 +98,106 @@ export async function signInWithGoogle(): Promise<User> {
   return user;
 }
 
+export async function signUpWithEmail(
+  name: string,
+  email: string,
+  password: string
+): Promise<User> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const cleanName = name.trim().slice(0, 80) || email.split('@')[0] || 'Athlete';
+  await updateProfile(cred.user, { displayName: cleanName });
+  await sendEmailVerification(cred.user);
+  if (cred.user.emailVerified) {
+    await ensureUserDocuments(cred.user);
+  }
+  return cred.user;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  if (cred.user.emailVerified) {
+    await ensureUserDocuments(cred.user);
+  }
+  return cred.user;
+}
+
+export async function sendResetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function resendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
 export async function signOut(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
+const inFlightUserEnsure = new Map<string, Promise<void>>();
+
 export async function ensureUserDocuments(user: User): Promise<void> {
-  const userRef = doc(db, 'users', user.uid);
-  const athleteRef = doc(db, 'athletes', user.uid);
-  const displayName = (user.displayName || user.email?.split('@')[0] || 'Athlete').slice(0, 80);
+  if (!user.emailVerified) return;
 
-  try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
-      await setDoc(userRef, {
-        uid: user.uid,
-        email: user.email || '',
-        displayName,
-        photoURL: user.photoURL || '',
-        preferredSport: 'run',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(userRef, {
-        displayName,
-        photoURL: user.photoURL || '',
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+  const existingPromise = inFlightUserEnsure.get(user.uid);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  try {
-    const athleteSnap = await getDoc(athleteRef);
-    if (!athleteSnap.exists()) {
-      await setDoc(athleteRef, {
-        uid: user.uid,
-        displayName,
-        photoURL: user.photoURL || '',
-        totalDistanceMeters: 0,
-        totalRaces: 0,
-        preferredSport: 'run',
-        updatedAt: serverTimestamp(),
-      });
+  const task = (async () => {
+    const userRef = doc(db, 'users', user.uid);
+    const athleteRef = doc(db, 'athletes', user.uid);
+    const displayName =
+      (user.displayName?.trim() || user.email?.split('@')[0] || 'Athlete').slice(0, 80) ||
+      'Athlete';
+    const email = (user.email || '').slice(0, 256);
+    const photoURL = (user.photoURL || '').slice(0, 512);
+
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          email,
+          displayName,
+          photoURL,
+          preferredSport: 'run',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const data = snap.data() as { displayName?: string; photoURL?: string };
+        if (data.displayName !== displayName || (data.photoURL || '') !== photoURL) {
+          await updateDoc(userRef, {
+            displayName,
+            photoURL,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `athletes/${user.uid}`);
-  }
+
+    try {
+      const athleteSnap = await getDoc(athleteRef);
+      if (!athleteSnap.exists()) {
+        await setDoc(athleteRef, {
+          uid: user.uid,
+          displayName,
+          photoURL,
+          totalDistanceMeters: 0,
+          totalRaces: 0,
+          preferredSport: 'run',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `athletes/${user.uid}`);
+    }
+  })().finally(() => {
+    inFlightUserEnsure.delete(user.uid);
+  });
+
+  inFlightUserEnsure.set(user.uid, task);
+  return task;
 }

@@ -35,7 +35,7 @@
     },
     "Activity": {
       "title": "Activity",
-      "description": "Completed Strava-style tracked run or cycle activity.",
+      "description": "Completed GPS-tracked run or cycle activity.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -157,7 +157,7 @@
     },
     "/activities/{activityId}": {
       "schema": { "$ref": "#/entities/Activity" },
-      "description": "User's completed Strava-style tracked runs and rides."
+      "description": "User's completed GPS-tracked runs and rides."
     },
     "/connectSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/ConnectSession" },

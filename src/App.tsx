@@ -20,29 +20,59 @@ import {
   ensureUserDocuments,
   handleFirestoreError,
   OperationType,
-  signInWithGoogle,
   signOut,
 } from './firebase';
-import type { ActivityRecord, DifficultyType, GameMode, LatLng, SportType } from './types';
+import type {
+  ActivityRecord,
+  DifficultyType,
+  GameMode,
+  LatLng,
+  SportType,
+  ThemeMode,
+} from './types';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AuthModal } from './components/AuthModal';
+import { LandingHome } from './components/LandingHome';
 import { SoloTrackerPanel } from './components/SoloTrackerPanel';
 import { ConnectArenaPanel } from './components/ConnectArenaPanel';
 import { FriendsRoomPanel } from './components/FriendsRoomPanel';
 import { HistoryPanel } from './components/HistoryPanel';
+import { SettingsPanel } from './components/SettingsPanel';
 
 const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
 const DEFAULT_CENTER: LatLng = { lat: 37.7749, lng: -122.4194 };
 
+function getInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem('pacegrid-theme') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
 export default function App() {
   const [mode, setMode] = useState<GameMode>('solo');
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialTab, setAuthInitialTab] = useState<'login' | 'signup'>('login');
+  const [, setUserRefreshTick] = useState(0);
   const [userCenter, setUserCenter] = useState<LatLng>(DEFAULT_CENTER);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   const [activities, setActivities] = useState<ActivityRecord[]>([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
+
+  // Sync theme to document.documentElement and localStorage
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('pacegrid-theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
 
   // Listen for Google Maps Platform quota events
   useEffect(() => {
@@ -56,9 +86,9 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      if (nextUser) {
+      if (nextUser && nextUser.emailVerified) {
         void ensureUserDocuments(nextUser);
-      } else {
+      } else if (!nextUser) {
         setActivities([]);
       }
     });
@@ -107,20 +137,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authReady && user) {
+    if (authReady && user && user.emailVerified) {
       void loadActivities(user.uid);
     }
   }, [authReady, user, loadActivities]);
 
-  const handleSignIn = useCallback(async () => {
-    setAuthBusy(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      console.error('Sign-in failed:', err);
-    } finally {
-      setAuthBusy(false);
-    }
+  const openAuthModal = useCallback((initialTab: 'login' | 'signup' = 'login') => {
+    setAuthInitialTab(initialTab);
+    setAuthModalOpen(true);
   }, []);
 
   const handleSaveActivity = useCallback(
@@ -135,7 +159,14 @@ export default function App() {
       rank?: number;
       playerCount?: number;
     }) => {
-      if (!user) return;
+      if (!user) {
+        setAuthModalOpen(true);
+        return;
+      }
+      if (!user.emailVerified) {
+        setMode('settings');
+        return;
+      }
       const dist = Math.max(0, Math.min(1000000, Number(payload.distanceMeters.toFixed(1))));
       const secs = Math.max(1, Math.min(864000, Math.round(payload.durationSeconds)));
       const avgPaceSecPerKm = dist >= 10 ? Number((secs / (dist / 1000)).toFixed(1)) : 0;
@@ -173,17 +204,14 @@ export default function App() {
     [user, loadActivities]
   );
 
-  const handleDeleteActivity = useCallback(
-    async (activityId: string) => {
-      try {
-        await deleteDoc(doc(db, 'activities', activityId));
-        setActivities((prev) => prev.filter((a) => a.id !== activityId));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `activities/${activityId}`);
-      }
-    },
-    []
-  );
+  const handleDeleteActivity = useCallback(async (activityId: string) => {
+    try {
+      await deleteDoc(doc(db, 'activities', activityId));
+      setActivities((prev) => prev.filter((a) => a.id !== activityId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `activities/${activityId}`);
+    }
+  }, []);
 
   const modeSummary =
     mode === 'solo'
@@ -192,21 +220,49 @@ export default function App() {
         ? 'Join live athletes online from around the world in real-time matched races.'
         : mode === 'room'
           ? 'Create an invite-only locality room where AI picks a common finish line from every friend’s home.'
-          : 'Review your tracked runs, rides, and multiplayer convergence results.';
+          : '';
+
+  if (!authReady) {
+    return (
+      <ErrorBoundary>
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+          <div className="text-xl font-extrabold tracking-tight font-display">PaceGrid</div>
+        </div>
+      </ErrorBoundary>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ErrorBoundary>
+        <LandingHome
+          theme={theme}
+          onThemeChange={setTheme}
+          onLogin={() => openAuthModal('login')}
+          onSignUp={() => openAuthModal('signup')}
+        />
+        <AuthModal
+          open={authModalOpen}
+          initialTab={authInitialTab}
+          onClose={() => setAuthModalOpen(false)}
+        />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <ErrorBoundary>
       <APIProvider apiKey={MAPS_API_KEY} libraries={['routes', 'places', 'marker']}>
-        <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+        <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
           {quotaExceeded && (
-            <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+            <div className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
               <span>
                 Google Maps Platform quota reached. If you are the app owner, visit{' '}
                 <a
                   href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline font-semibold text-amber-950 hover:text-amber-800"
+                  className="underline font-semibold text-amber-950 dark:text-amber-100 hover:text-amber-800"
                 >
                   maps developer site
                 </a>{' '}
@@ -216,7 +272,7 @@ export default function App() {
           )}
 
           {/* 3-Zone Top Bar Contract */}
-          <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+          <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
               <a
                 href="#solo"
@@ -224,7 +280,7 @@ export default function App() {
                   e.preventDefault();
                   setMode('solo');
                 }}
-                className="text-xl font-extrabold tracking-tight text-slate-900 font-display whitespace-nowrap shrink-0"
+                className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 font-display whitespace-nowrap shrink-0"
               >
                 PaceGrid
               </a>
@@ -236,6 +292,7 @@ export default function App() {
                     { id: 'connect', label: 'Connect' },
                     { id: 'room', label: 'Friends Room' },
                     { id: 'history', label: 'History' },
+                    { id: 'settings', label: 'Settings' },
                   ] as const
                 ).map((item) => (
                   <button
@@ -244,8 +301,8 @@ export default function App() {
                     onClick={() => setMode(item.id)}
                     className={`py-1 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                       mode === item.id
-                        ? 'border-orange-600 text-slate-900'
-                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                        ? 'border-orange-600 text-slate-900 dark:text-slate-100'
+                        : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     {item.label}
@@ -257,19 +314,21 @@ export default function App() {
                 {user ? (
                   <button
                     type="button"
-                    onClick={() => void signOut()}
-                    className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    onClick={() => {
+                      setMode('solo');
+                      void signOut();
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
                     {user.displayName?.split(' ')[0] || 'Account'} · Sign Out
                   </button>
                 ) : (
                   <button
                     type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleSignIn()}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                    onClick={() => openAuthModal('login')}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                   >
-                    {authBusy ? 'Signing In...' : 'Sign In'}
+                    Sign In
                   </button>
                 )}
               </div>
@@ -278,16 +337,31 @@ export default function App() {
 
           {/* Main Workspace */}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-            {mode !== 'history' && (
+            {user && !user.emailVerified && mode !== 'settings' && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 rounded-xl px-4 py-2.5 text-xs">
+                <span>
+                  Please verify your email ({user.email}) to save activities and join multiplayer rooms.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMode('settings')}
+                  className="font-semibold underline whitespace-nowrap self-start sm:self-auto"
+                >
+                  Verify in Settings
+                </button>
+              </div>
+            )}
+
+            {mode !== 'history' && mode !== 'settings' && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <p className="text-sm text-slate-600">{modeSummary}</p>
+                <p className="text-sm text-slate-600 dark:text-slate-400">{modeSummary}</p>
                 {!user && authReady && (
                   <button
                     type="button"
-                    onClick={() => void handleSignIn()}
-                    className="text-xs font-semibold text-orange-600 hover:text-orange-700 underline self-start sm:self-auto whitespace-nowrap shrink-0"
+                    onClick={() => openAuthModal('login')}
+                    className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 underline self-start sm:self-auto whitespace-nowrap shrink-0"
                   >
-                    Sign in with Google to save workouts &amp; join multiplayer
+                    Sign in with Google or Email to save workouts &amp; join multiplayer
                   </button>
                 )}
               </div>
@@ -297,9 +371,10 @@ export default function App() {
               <SoloTrackerPanel
                 userCenter={userCenter}
                 isSignedIn={Boolean(user)}
+                theme={theme}
                 onLocateUser={locateUser}
                 onSaveActivity={handleSaveActivity}
-                onRequireSignIn={() => void handleSignIn()}
+                onRequireSignIn={() => openAuthModal('login')}
               />
             )}
 
@@ -307,7 +382,8 @@ export default function App() {
               <ConnectArenaPanel
                 user={user}
                 userCenter={userCenter}
-                onRequireSignIn={() => void handleSignIn()}
+                theme={theme}
+                onRequireSignIn={() => openAuthModal('login')}
                 onSaveActivity={handleSaveActivity}
               />
             )}
@@ -316,7 +392,8 @@ export default function App() {
               <FriendsRoomPanel
                 user={user}
                 userCenter={userCenter}
-                onRequireSignIn={() => void handleSignIn()}
+                theme={theme}
+                onRequireSignIn={() => openAuthModal('login')}
                 onSaveActivity={handleSaveActivity}
               />
             )}
@@ -328,7 +405,23 @@ export default function App() {
                 onDelete={(id) => void handleDeleteActivity(id)}
               />
             )}
+
+            {mode === 'settings' && (
+              <SettingsPanel
+                theme={theme}
+                onThemeChange={setTheme}
+                user={user}
+                onOpenAuth={() => openAuthModal('login')}
+                onUserRefreshed={() => setUserRefreshTick((t) => t + 1)}
+              />
+            )}
           </main>
+
+          <AuthModal
+            open={authModalOpen}
+            initialTab={authInitialTab}
+            onClose={() => setAuthModalOpen(false)}
+          />
         </div>
       </APIProvider>
     </ErrorBoundary>

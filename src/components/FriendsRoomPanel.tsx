@@ -37,6 +37,7 @@ import {
   type RoomMemberRecord,
   type RouteSummary,
   type SportType,
+  type ThemeMode,
 } from '../types';
 import { useActivityTracker } from '../hooks/useActivityTracker';
 import { useRaceWebSocket } from '../hooks/useRaceWebSocket';
@@ -66,6 +67,7 @@ interface FriendsRoomPanelProps {
     rank?: number;
     playerCount?: number;
   }) => Promise<void>;
+  theme?: ThemeMode;
 }
 
 const FRIEND_COLORS = ['#EA580C', '#2563EB', '#059669', '#7C3AED', '#DB2777', '#0891B2'];
@@ -81,6 +83,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
   userCenter,
   onRequireSignIn,
   onSaveActivity,
+  theme = 'light',
 }) => {
   const placesLib = useMapsLibrary('places');
 
@@ -132,7 +135,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
 
   // Load only rooms this user belongs to (strangers' rooms are never listed or visible)
   useEffect(() => {
-    if (!user || activeRoomId) return;
+    if (!user || !user.emailVerified || activeRoomId) return;
     const q = query(
       collection(db, 'rooms'),
       where('memberIds', 'array-contains', user.uid),
@@ -155,7 +158,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
 
   // Subscribe to active private room + members
   useEffect(() => {
-    if (!user || !activeRoomId) return;
+    if (!user || !user.emailVerified || !activeRoomId) return;
     const unsubRoom = onSnapshot(
       doc(db, 'rooms', activeRoomId),
       (snap) => {
@@ -246,6 +249,10 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
       onRequireSignIn();
       return;
     }
+    if (!user.emailVerified) {
+      setErrorMsg('Please verify your email address in Settings before creating a private room.');
+      return;
+    }
     const trimmedPasskey = passkey.trim();
     if (trimmedPasskey.length < 4) {
       setErrorMsg('Enter a secret passkey (at least 4 characters) so strangers cannot join.');
@@ -310,6 +317,10 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
     e.preventDefault();
     if (!user) {
       onRequireSignIn();
+      return;
+    }
+    if (!user.emailVerified) {
+      setErrorMsg('Please verify your email address in Settings before joining a private room.');
       return;
     }
     const cleanCode = joinCode.trim().toUpperCase();
@@ -579,28 +590,30 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <div className="lg:col-span-5 flex flex-col gap-5 bg-white border border-slate-200 rounded-2xl p-5">
+      <div className="lg:col-span-5 flex flex-col gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
         {!activeRoomId ? (
           <>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-slate-900">Friends Room</h2>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Friends Room</h2>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <Lock className="w-3.5 h-3.5" />
                   Invite Only
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Trusted locality friends start from their own homes at the set time and race to one AI common finish line.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
               <button
                 type="button"
                 onClick={() => setTab('create')}
                 className={`py-2 text-xs font-semibold rounded-md transition-colors ${
-                  tab === 'create' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  tab === 'create'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 Create Room
@@ -609,7 +622,9 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 type="button"
                 onClick={() => setTab('join')}
                 className={`py-2 text-xs font-semibold rounded-md transition-colors ${
-                  tab === 'join' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  tab === 'join'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 Join with Code
@@ -619,7 +634,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             {tab === 'create' ? (
               <form onSubmit={(e) => void handleCreateRoom(e)} className="space-y-3.5">
                 <div>
-                  <label className="text-xs font-medium text-slate-600 block mb-1">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                     Room Name
                   </label>
                   <input
@@ -628,21 +643,23 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     maxLength={100}
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-medium text-slate-600 block mb-1">
+                    <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                       Sport
                     </label>
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
                       <button
                         type="button"
                         onClick={() => setSport('run')}
                         className={`py-1.5 text-xs font-semibold rounded flex items-center justify-center gap-1 ${
-                          sport === 'run' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                          sport === 'run'
+                            ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
                         <Footprints className="w-3 h-3" />
@@ -652,7 +669,9 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                         type="button"
                         onClick={() => setSport('cycle')}
                         className={`py-1.5 text-xs font-semibold rounded flex items-center justify-center gap-1 ${
-                          sport === 'cycle' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                          sport === 'cycle'
+                            ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
                         <Bike className="w-3 h-3" />
@@ -661,13 +680,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     </div>
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-slate-600 block mb-1">
+                    <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                       Difficulty
                     </label>
                     <select
                       value={difficulty}
                       onChange={(e) => setDifficulty(e.target.value as DifficultyType)}
-                      className="w-full px-2.5 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg"
+                      className="w-full px-2.5 py-2 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg"
                     >
                       <option value="casual">Casual</option>
                       <option value="tempo">Tempo</option>
@@ -678,7 +697,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-medium text-slate-600 block mb-1">
+                    <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                       Set Start Time
                     </label>
                     <input
@@ -686,11 +705,11 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       required
                       value={scheduledTime}
                       onChange={(e) => setScheduledTime(e.target.value)}
-                      className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg"
+                      className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-slate-600 block mb-1">
+                    <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                       Private Passkey
                     </label>
                     <input
@@ -701,7 +720,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       value={passkey}
                       onChange={(e) => setPasskey(e.target.value)}
                       placeholder="Secret for friends"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                      className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg"
                     />
                   </div>
                 </div>
@@ -717,7 +736,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             ) : (
               <form onSubmit={(e) => void handleJoinRoom(e)} className="space-y-3.5">
                 <div>
-                  <label className="text-xs font-medium text-slate-600 block mb-1">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                     Room Code
                   </label>
                   <input
@@ -727,11 +746,11 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     placeholder="e.g. X7K9P2"
-                    className="w-full px-3 py-2 text-sm font-mono-tabular uppercase border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm font-mono-tabular uppercase bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-slate-600 block mb-1">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-1">
                     Friend Passkey
                   </label>
                   <input
@@ -740,13 +759,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     value={joinPasskey}
                     onChange={(e) => setJoinPasskey(e.target.value)}
                     placeholder="Passkey shared by your friend"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-60"
+                  className="w-full py-2.5 px-4 bg-slate-900 dark:bg-orange-600 hover:bg-slate-800 dark:hover:bg-orange-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-60"
                 >
                   {busy ? 'Verifying...' : 'Enter Private Room'}
                 </button>
@@ -754,19 +773,19 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             )}
 
             {myRooms.length > 0 && (
-              <div className="border-t border-slate-100 pt-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-700">Your Private Rooms</div>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2">
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">Your Private Rooms</div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                   {myRooms.map((rm) => (
                     <div
                       key={rm.id}
-                      className="px-3 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50"
+                      className="px-3 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {rm.name}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           Code {rm.roomCode} · {rm.memberIds.length} friend(s) · {rm.sport}
                         </div>
                       </div>
@@ -786,13 +805,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
         ) : (
           <>
             {/* Active Room MVP View */}
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-slate-900 truncate">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
                   {roomDoc?.name || 'Private Room'}
                 </h2>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
-                  <span className="font-mono-tabular font-semibold text-slate-800">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-200">
                     Code: {roomDoc?.roomCode}
                   </span>
                   <button
@@ -804,7 +823,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                         window.setTimeout(() => setCopiedCode(false), 1800);
                       }
                     }}
-                    className="inline-flex items-center gap-1 text-orange-600 hover:text-orange-700 font-medium"
+                    className="inline-flex items-center gap-1 text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 font-medium"
                   >
                     {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                     {copiedCode ? 'Copied' : 'Copy'}
@@ -822,14 +841,14 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                   setActiveRoomId(null);
                   setRoomDoc(null);
                 }}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900 underline whitespace-nowrap shrink-0"
+                className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline whitespace-nowrap shrink-0"
               >
                 Exit Room
               </button>
             </div>
 
             {countdownText && (
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
                 <Clock className="w-3.5 h-3.5 text-orange-600 shrink-0" />
                 <span className="font-mono-tabular">{countdownText}</span>
               </div>
@@ -838,13 +857,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             {/* Step 1: Set Your Home Start Location */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Your Home Start Point
                 </label>
                 <button
                   type="button"
                   onClick={() => setPickHomeMode((p) => !p)}
-                  className="text-xs font-medium text-orange-600 hover:text-orange-700 underline"
+                  className="text-xs font-medium text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 underline"
                 >
                   {pickHomeMode ? 'Cancel Map Pick' : 'Pick Home on Map'}
                 </button>
@@ -855,7 +874,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 onPlaceSelected={(coords, label) => void updateMyHome(coords, label)}
               />
               {myMember && (
-                <div className="text-[11px] text-slate-500 truncate">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   Current start: {myMember.homeLabel} ({myMember.homeLat.toFixed(4)},{' '}
                   {myMember.homeLng.toFixed(4)})
                 </div>
@@ -865,7 +884,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             {/* Step 2: Friends + AI Paths to Common Finish Line */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Friends ({members.length}/12)
                 </span>
                 {roomDoc?.hostId === user?.uid && (
@@ -873,7 +892,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     type="button"
                     disabled={aiLoading || members.length === 0}
                     onClick={() => void handleGenerateCommonFinish()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-orange-400" />
                     {aiLoading ? 'Computing AI Finish...' : 'AI Common Finish Line'}
@@ -881,7 +900,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 )}
               </div>
 
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-40 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden max-h-40 overflow-y-auto">
                 {members.map((m, idx) => {
                   const routeInfo = routeSummaries[m.uid];
                   const live = ws.participants[m.uid];
@@ -894,7 +913,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       ? tracker.progressPct
                       : live?.progressPct ?? m.progressPct;
                   return (
-                    <div key={m.uid} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div key={m.uid} className="px-3 py-2 flex items-center justify-between gap-2 text-xs bg-white dark:bg-slate-900">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -903,10 +922,10 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                           }}
                         />
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                             {m.displayName}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {m.homeLabel}
                             {routeInfo
                               ? ` · Path ${formatDistance(routeInfo.distanceMeters)}`
@@ -914,7 +933,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                           </div>
                         </div>
                       </div>
-                      <span className="font-mono-tabular font-semibold text-slate-700 shrink-0">
+                      <span className="font-mono-tabular font-semibold text-slate-700 dark:text-slate-300 shrink-0">
                         {tracker.status === 'idle' && !live
                           ? m.ready
                             ? 'Ready'
@@ -928,13 +947,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             </div>
 
             {roomDoc?.finishLineName && (
-              <div className="bg-orange-50/70 border border-orange-200 rounded-xl p-3 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <div className="bg-orange-50/70 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900 rounded-xl p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
                   <Flag className="w-3.5 h-3.5 text-orange-600" />
                   Common Finish Line: {roomDoc.finishLineName}
                 </div>
                 {roomDoc.finishLineRationale && (
-                  <p className="text-xs text-slate-600 leading-snug">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
                     {roomDoc.finishLineRationale}
                   </p>
                 )}
@@ -942,7 +961,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             )}
 
             {/* Step 3: Live Run / Cycle Controls */}
-            <div className="bg-slate-900 text-white rounded-xl p-3.5 grid grid-cols-3 gap-2">
+            <div className="bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-800 text-white rounded-xl p-3.5 grid grid-cols-3 gap-2">
               <div>
                 <div className="text-[11px] text-slate-400">Covered</div>
                 <div className="text-sm font-bold font-mono-tabular">
@@ -969,13 +988,13 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-              <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+            <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+              <label className="flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tracker.demoPacerEnabled}
                   onChange={(e) => tracker.setDemoPacerEnabled(e.target.checked)}
-                  className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                  className="rounded border-slate-300 dark:border-slate-600 text-orange-600 focus:ring-orange-500"
                 />
                 <span>Indoor Demo Pacer</span>
               </label>
@@ -988,8 +1007,8 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       onClick={() => tracker.setDemoSpeedBoost(mult)}
                       className={`px-2 py-0.5 rounded text-[11px] font-mono-tabular ${
                         tracker.demoSpeedBoost === mult
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600'
+                          ? 'bg-slate-900 dark:bg-orange-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {mult}x
@@ -1019,7 +1038,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.pause}
-                    className="py-2.5 px-4 bg-slate-900 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="py-2.5 px-4 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
                   >
                     <Pause className="w-4 h-4" />
                     Pause
@@ -1028,7 +1047,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.resume}
-                    className="py-2.5 px-4 bg-emerald-600 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
                   >
                     <Play className="w-4 h-4" />
                     Resume
@@ -1048,7 +1067,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
         )}
 
         {errorMsg && (
-          <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2">
             {errorMsg}
           </p>
         )}
@@ -1088,6 +1107,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             }
           }}
           onRoomRoutesComputed={setRouteSummaries}
+          theme={theme}
         />
       </div>
     </div>

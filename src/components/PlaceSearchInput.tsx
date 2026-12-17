@@ -155,12 +155,12 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
           }}
           onFocus={() => setOpen(true)}
           placeholder={placeholder}
-          className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+          className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
         />
       </div>
 
       {error && (
-        <div className="mt-1.5 flex items-center justify-between text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+        <div className="mt-1.5 flex items-center justify-between text-xs text-red-600 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 rounded-lg px-2.5 py-1.5">
           <span>{error}</span>
           <button
             type="button"
@@ -177,9 +177,11 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
       )}
 
       {open && (isLoading || suggestions.length > 0) && (
-        <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden max-h-60 overflow-y-auto">
+        <div className="absolute z-30 left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden max-h-60 overflow-y-auto">
           {isLoading && suggestions.length === 0 && (
-            <div className="px-3 py-2.5 text-xs text-slate-500">Searching places...</div>
+            <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
+              Searching places...
+            </div>
           )}
           {suggestions.map((suggestion) => {
             const pred = suggestion.placePrediction;
@@ -191,7 +193,7 @@ export const PlaceSearchInput: React.FC<PlaceSearchInputProps> = ({
                 onClick={() => {
                   void handleSelect(suggestion);
                 }}
-                className="w-full text-left px-3 py-2.5 text-xs text-slate-800 hover:bg-orange-50 flex items-start gap-2 border-b border-slate-100 last:border-b-0 transition-colors"
+                className="w-full text-left px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 hover:bg-orange-50 dark:hover:bg-slate-800 flex items-start gap-2 border-b border-slate-100 dark:border-slate-800 last:border-b-0 transition-colors"
               >
                 <MapPin className="w-3.5 h-3.5 text-orange-600 mt-0.5 shrink-0" />
                 <span className="leading-snug">{pred.text.text}</span>

@@ -6,7 +6,7 @@ import {
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
-import type { LatLng, RouteSummary, SportType } from '../types';
+import type { LatLng, RouteSummary, SportType, ThemeMode } from '../types';
 
 export interface MapRunnerMarker {
   id: string;
@@ -29,6 +29,7 @@ interface MapViewportProps {
   center: LatLng;
   zoom?: number;
   sport: SportType;
+  theme?: ThemeMode;
   markers: MapRunnerMarker[];
   finishLine?: { position: LatLng; label: string } | null;
   soloRoute?: { origin: LatLng; destination: LatLng } | null;
@@ -278,6 +279,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   center,
   zoom = 14,
   sport,
+  theme = 'light',
   markers,
   finishLine,
   soloRoute,
@@ -290,9 +292,10 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   onRouteError,
 }) => {
   return (
-    <div className="relative w-full h-full min-h-[420px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+    <div className="relative w-full h-full min-h-[420px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
       <GoogleMap
         mapId="DEMO_MAP_ID"
+        colorScheme={theme === 'dark' ? 'DARK' : 'LIGHT'}
         defaultCenter={center}
         defaultZoom={zoom}
         gestureHandling="greedy"

@@ -1,6 +1,7 @@
 export type SportType = 'run' | 'cycle';
 export type DifficultyType = 'casual' | 'tempo' | 'endurance';
-export type GameMode = 'solo' | 'connect' | 'room' | 'history';
+export type GameMode = 'solo' | 'connect' | 'room' | 'history' | 'settings';
+export type ThemeMode = 'light' | 'dark';
 
 export interface LatLng {
   lat: number;

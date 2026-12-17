@@ -24,10 +24,14 @@ export class ErrorBoundary extends React.Component<
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">Something went wrong</h2>
-            <p className="text-sm text-slate-600 break-words">{this.state.message}</p>
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              Something went wrong
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 break-words">
+              {this.state.message}
+            </p>
             <button
               type="button"
               onClick={() => window.location.reload()}

@@ -25,6 +25,7 @@ import {
   type LatLng,
   type RouteSummary,
   type SportType,
+  type ThemeMode,
 } from '../types';
 import { useActivityTracker } from '../hooks/useActivityTracker';
 import { useRaceWebSocket } from '../hooks/useRaceWebSocket';
@@ -50,6 +51,7 @@ interface ConnectArenaPanelProps {
     rank?: number;
     playerCount?: number;
   }) => Promise<void>;
+  theme?: ThemeMode;
 }
 
 export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
@@ -57,6 +59,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
   userCenter,
   onRequireSignIn,
   onSaveActivity,
+  theme = 'light',
 }) => {
   const [sport, setSport] = useState<SportType>('run');
   const [difficulty, setDifficulty] = useState<DifficultyType>('tempo');
@@ -90,7 +93,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
 
   // Listen to open Connect lobbies when not in an active race
   useEffect(() => {
-    if (!user || activeSessionId) return;
+    if (!user || !user.emailVerified || activeSessionId) return;
     const q = query(
       collection(db, 'connectSessions'),
       where('status', 'in', ['waiting', 'active']),
@@ -112,7 +115,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
 
   // Listen to active session + participants
   useEffect(() => {
-    if (!user || !activeSessionId) return;
+    if (!user || !user.emailVerified || !activeSessionId) return;
     const unsubSession = onSnapshot(
       doc(db, 'connectSessions', activeSessionId),
       (snap) => {
@@ -185,6 +188,10 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
   const joinOrMatchSession = async (targetSession?: ConnectSessionRecord) => {
     if (!user) {
       onRequireSignIn();
+      return;
+    }
+    if (!user.emailVerified) {
+      setErrorMsg('Please verify your email address in Settings before joining a global race.');
       return;
     }
     setJoining(true);
@@ -334,7 +341,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         distanceMeters: tracker.distanceMeters,
         durationSeconds: tracker.elapsedSeconds,
         rank,
-        playerCount: mergedLeaderboard.length,
+        playerCount: Math.max(1, mergedLeaderboard.length),
       });
     } catch (err) {
       handleFirestoreError(
@@ -418,17 +425,17 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <div className="lg:col-span-5 flex flex-col gap-5 bg-white border border-slate-200 rounded-2xl p-5">
+      <div className="lg:col-span-5 flex flex-col gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Global Connect</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Global Connect</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Run or cycle simultaneously with real online athletes around the world matched by difficulty.
             </p>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-[11px] text-slate-500">Online Now</div>
-            <div className="text-sm font-bold text-slate-900 font-mono-tabular">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Online Now</div>
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono-tabular">
               {Math.max(1, ws.onlineCount)}
             </div>
           </div>
@@ -437,27 +444,27 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         {!activeSessionId ? (
           <>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-600 block">Your City / Region Label</label>
+              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">Your City / Region Label</label>
               <input
                 type="text"
                 maxLength={80}
                 value={cityLabel}
                 onChange={(e) => setCityLabel(e.target.value)}
                 placeholder="e.g. Tokyo, London, Austin"
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-600 block">Sport</label>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">Sport</label>
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setSport('run')}
                   className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                     sport === 'run'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   <Footprints className="w-3.5 h-3.5" />
@@ -468,8 +475,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   onClick={() => setSport('cycle')}
                   className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                     sport === 'cycle'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   <Bike className="w-3.5 h-3.5" />
@@ -479,10 +486,10 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-600 block">
+              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Difficulty Tier
               </label>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
                 {(['casual', 'tempo', 'endurance'] as DifficultyType[]).map((tier) => {
                   const spec = DIFFICULTIES[tier];
                   const km = sport === 'cycle' ? spec.cycleKm : spec.runKm;
@@ -493,8 +500,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                       onClick={() => setDifficulty(tier)}
                       className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                         difficulty === tier
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       {spec.label} ({km} km)
@@ -514,38 +521,42 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
               {joining ? 'Matching Athletes...' : 'Match & Enter Global Race'}
             </button>
 
-            <div className="border-t border-slate-100 pt-4 space-y-2">
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Live Open Lobbies</span>
-                <span className="text-xs text-slate-400">{openLobbies.length} active</span>
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Live Open Lobbies</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">{openLobbies.length} active</span>
               </div>
               {!user ? (
-                <p className="text-xs text-slate-500">
-                  Sign in with Google to view and join live global lobbies.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Sign in with Google or Email to view and join live global lobbies.
+                </p>
+              ) : !user.emailVerified ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  Verify your email address in Settings to view and join live global lobbies.
                 </p>
               ) : openLobbies.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   No open lobbies yet. Click Match above to open a new global race room!
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                   {openLobbies.slice(0, 5).map((lobby) => (
                     <div
                       key={lobby.id}
-                      className="px-3 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50"
+                      className="px-3 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 capitalize">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 capitalize">
                           {lobby.difficulty} {lobby.sport} · {(lobby.targetDistanceMeters / 1000).toFixed(1)} km
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {lobby.participantIds.length}/{lobby.maxPlayers} athletes · {lobby.status}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => void joinOrMatchSession(lobby)}
-                        className="px-3 py-1.5 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 whitespace-nowrap shrink-0"
+                        className="px-3 py-1.5 text-xs font-semibold bg-slate-900 dark:bg-orange-600 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-orange-700 whitespace-nowrap shrink-0"
                       >
                         Join
                       </button>
@@ -557,12 +568,12 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <div className="text-sm font-bold text-slate-900 capitalize">
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 capitalize">
                   {sessionDoc?.difficulty ?? difficulty} {sessionDoc?.sport ?? sport} Race
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   Target: {formatDistance(targetDistanceMeters)} · {mergedLeaderboard.length} Athlete(s)
                 </div>
               </div>
@@ -573,26 +584,26 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   setActiveSessionId(null);
                   setSessionDoc(null);
                 }}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900 underline whitespace-nowrap"
+                className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline whitespace-nowrap"
               >
                 Leave Race
               </button>
             </div>
 
             {sessionDoc?.briefing && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 leading-relaxed">
                 {sessionDoc.briefing}
               </p>
             )}
 
             {/* Live Global Leaderboard Track */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5" />
                   Live World Leaderboard
                 </span>
-                <span className="text-slate-400 font-normal">Normalized %</span>
+                <span className="text-slate-400 dark:text-slate-500 font-normal">Normalized %</span>
               </div>
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {mergedLeaderboard.map((p, idx) => (
@@ -600,23 +611,23 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                     key={p.uid}
                     className={`p-2.5 rounded-xl border ${
                       p.uid === user?.uid
-                        ? 'border-orange-300 bg-orange-50/50'
-                        : 'border-slate-200 bg-white'
+                        ? 'border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/30'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-900 truncate">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                         #{idx + 1} {p.displayName} ·{' '}
-                        <span className="font-normal text-slate-500">{p.cityLabel}</span>
+                        <span className="font-normal text-slate-500 dark:text-slate-400">{p.cityLabel}</span>
                       </span>
-                      <span className="font-mono-tabular font-semibold text-slate-800 ml-2 shrink-0">
+                      <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-200 ml-2 shrink-0">
                         {formatDistance(p.distanceMeters)} ({Math.round(p.progressPct)}%)
                       </span>
                     </div>
-                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+                    <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
                       <div
                         className={`h-full transition-all duration-300 ${
-                          p.uid === user?.uid ? 'bg-orange-600' : 'bg-slate-700'
+                          p.uid === user?.uid ? 'bg-orange-600' : 'bg-slate-700 dark:bg-slate-400'
                         }`}
                         style={{ width: `${Math.min(100, p.progressPct)}%` }}
                       />
@@ -627,7 +638,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
             </div>
 
             {/* Live Telemetry & Controls */}
-            <div className="bg-slate-900 text-white rounded-xl p-4 grid grid-cols-3 gap-3">
+            <div className="bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-800 text-white rounded-xl p-4 grid grid-cols-3 gap-3">
               <div>
                 <div className="text-[11px] text-slate-400">Distance</div>
                 <div className="text-base font-bold font-mono-tabular">
@@ -654,13 +665,13 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-              <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+            <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+              <label className="flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tracker.demoPacerEnabled}
                   onChange={(e) => tracker.setDemoPacerEnabled(e.target.checked)}
-                  className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                  className="rounded border-slate-300 dark:border-slate-600 text-orange-600 focus:ring-orange-500"
                 />
                 <span>Indoor Demo Pacer</span>
               </label>
@@ -673,8 +684,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                       onClick={() => tracker.setDemoSpeedBoost(mult)}
                       className={`px-2 py-0.5 rounded text-[11px] font-mono-tabular ${
                         tracker.demoSpeedBoost === mult
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600'
+                          ? 'bg-slate-900 dark:bg-orange-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {mult}x
@@ -701,7 +712,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.pause}
-                    className="py-2.5 px-4 bg-slate-900 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="py-2.5 px-4 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
                   >
                     <Pause className="w-4 h-4" />
                     Pause
@@ -710,7 +721,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.resume}
-                    className="py-2.5 px-4 bg-emerald-600 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
                   >
                     <Play className="w-4 h-4" />
                     Resume
@@ -730,7 +741,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         )}
 
         {errorMsg && (
-          <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2">
             {errorMsg}
           </p>
         )}
@@ -745,6 +756,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
           soloRoute={{ origin: userCenter, destination: localDestination }}
           breadcrumbPath={tracker.breadcrumbPath}
           onSoloRouteComputed={setRouteSummary}
+          theme={theme}
         />
       </div>
     </div>
