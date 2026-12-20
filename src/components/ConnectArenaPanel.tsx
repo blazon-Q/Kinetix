@@ -17,8 +17,6 @@ import type { User } from 'firebase/auth';
 import { Bike, Footprints, Globe, Pause, Play, Square, Users } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
-  DIFFICULTIES,
-  getTargetDistanceMeters,
   type ConnectParticipantRecord,
   type ConnectSessionRecord,
   type DifficultyType,
@@ -33,9 +31,20 @@ import {
   formatDistance,
   formatDuration,
   formatPaceOrSpeed,
+  getSharedRouteRadiusMeters,
   offsetCoordinate,
 } from '../utils/geo';
 import { MapViewport, type MapRunnerMarker } from './MapViewport';
+import {
+  RouteChoiceModal,
+  type ChosenRouteOption,
+} from './RouteChoiceModal';
+import {
+  calculateRacePoints,
+  getDifficultyLabel,
+  getDifficultyPointsMultiplier,
+} from '../utils/gameProgress';
+import { playRouteStart, playTap } from '../utils/sound';
 
 interface ConnectArenaPanelProps {
   user: User | null;
@@ -50,6 +59,8 @@ interface ConnectArenaPanelProps {
     durationSeconds: number;
     rank?: number;
     playerCount?: number;
+    points?: number;
+    outcome?: 'won' | 'lost';
   }) => Promise<void>;
   theme?: ThemeMode;
 }
@@ -71,21 +82,30 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
   const [joining, setJoining] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
+  const [routeModalOpen, setRouteModalOpen] = useState(false);
+  const [chosenRoute, setChosenRoute] = useState<ChosenRouteOption | null>(null);
 
-  const targetDistanceMeters =
-    sessionDoc?.targetDistanceMeters ?? getTargetDistanceMeters(sport, difficulty);
+  const activeSport = sessionDoc?.sport ?? sport;
+  // Shared displacement / radius for EVERY runner in the marathon regardless of Easy/Medium/Hard
+  const sharedRadiusMeters =
+    sessionDoc?.targetDistanceMeters ?? getSharedRouteRadiusMeters(activeSport);
 
   const localDestination = useMemo(
-    () => offsetCoordinate(userCenter, targetDistanceMeters * 0.85, 65),
-    [userCenter, targetDistanceMeters]
+    () => offsetCoordinate(userCenter, sharedRadiusMeters, 65),
+    [userCenter, sharedRadiusMeters]
   );
+
+  const effectiveTargetMeters =
+    chosenRoute?.distanceMeters || routeSummary?.distanceMeters || sharedRadiusMeters;
 
   const tracker = useActivityTracker({
     origin: userCenter,
-    sport: sessionDoc?.sport ?? sport,
-    targetDistanceMeters,
-    routePath: routeSummary?.path ?? [],
+    sport: activeSport,
+    targetDistanceMeters: effectiveTargetMeters,
+    routePath: chosenRoute?.path ?? routeSummary?.path ?? [],
   });
+
+  const myPoints = calculateRacePoints(tracker.distanceMeters, activeSport, difficulty);
 
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Athlete';
   const wsChannel = activeSessionId ? `connect:${activeSessionId}` : 'global:presence';
@@ -169,6 +189,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
       progressPct: tracker.progressPct,
       paceSecPerKm,
       speedKmh,
+      difficulty,
+      points: myPoints,
       finished: tracker.progressPct >= 100,
     });
   }, [
@@ -176,6 +198,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
     user,
     displayName,
     cityLabel,
+    difficulty,
+    myPoints,
     tracker.status,
     tracker.distanceMeters,
     tracker.elapsedSeconds,
@@ -199,7 +223,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
     try {
       let chosen = targetSession;
       if (!chosen) {
-        // Look for an open matching session for the same sport + difficulty
+        // Match any open lobby for the same sport so runners can choose different difficulties
         const q = query(
           collection(db, 'connectSessions'),
           where('status', 'in', ['waiting', 'active']),
@@ -211,13 +235,12 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
           .filter(
             (s) =>
               s.sport === sport &&
-              s.difficulty === difficulty &&
               s.participantIds.length < s.maxPlayers
           );
         chosen = matches[0];
       }
 
-      const targetMeters = getTargetDistanceMeters(sport, difficulty);
+      const targetMeters = getSharedRouteRadiusMeters(sport);
       let sessionId: string;
 
       if (chosen) {
@@ -286,7 +309,10 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
     }
   };
 
-  const handleStartRace = async () => {
+  const handleStartRace = async (option: ChosenRouteOption) => {
+    setDifficulty(option.difficulty);
+    setChosenRoute(option);
+    setRouteModalOpen(false);
     if (sessionDoc && user && sessionDoc.hostId === user.uid && sessionDoc.status === 'waiting') {
       try {
         await updateDoc(doc(db, 'connectSessions', sessionDoc.id), {
@@ -297,6 +323,26 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         handleFirestoreError(err, OperationType.UPDATE, `connectSessions/${sessionDoc.id}`);
       }
     }
+    if (user && activeSessionId) {
+      ws.sendTelemetry(
+        {
+          uid: user.uid,
+          displayName,
+          cityLabel,
+          lat: tracker.currentPosition.lat,
+          lng: tracker.currentPosition.lng,
+          distanceMeters: 0,
+          progressPct: 0,
+          paceSecPerKm: 0,
+          speedKmh: 0,
+          difficulty: option.difficulty,
+          points: 0,
+          finished: false,
+        },
+        true
+      );
+    }
+    playRouteStart();
     tracker.start();
   };
 
@@ -305,6 +351,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
     if (!user || !activeSessionId) return;
 
     const finalProgress = Math.min(100, tracker.progressPct);
+    const finalPoints = calculateRacePoints(tracker.distanceMeters, activeSport, difficulty);
     try {
       await updateDoc(doc(db, 'connectSessions', activeSessionId, 'participants', user.uid), {
         lat: tracker.currentPosition.lat,
@@ -326,6 +373,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
           progressPct: finalProgress,
           paceSecPerKm: 0,
           speedKmh: 0,
+          difficulty,
+          points: finalPoints,
           finished: true,
         },
         true
@@ -333,15 +382,19 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
 
       const rank =
         mergedLeaderboard.findIndex((p) => p.uid === user.uid) + 1 || 1;
+      const playerCount = Math.max(1, mergedLeaderboard.length);
+      const outcome: 'won' | 'lost' = rank === 1 ? 'won' : 'lost';
       await onSaveActivity({
         mode: 'connect',
-        sport: sessionDoc?.sport ?? sport,
-        difficulty: sessionDoc?.difficulty ?? difficulty,
-        title: `Global Connect ${DIFFICULTIES[sessionDoc?.difficulty ?? difficulty].label} ${(sessionDoc?.sport ?? sport) === 'cycle' ? 'Ride' : 'Run'}`,
+        sport: activeSport,
+        difficulty,
+        title: `Global ${getDifficultyLabel(difficulty)} ${activeSport === 'cycle' ? 'Ride' : 'Run'}`,
         distanceMeters: tracker.distanceMeters,
         durationSeconds: tracker.elapsedSeconds,
         rank,
-        playerCount: Math.max(1, mergedLeaderboard.length),
+        playerCount,
+        points: finalPoints,
+        outcome,
       });
     } catch (err) {
       handleFirestoreError(
@@ -352,8 +405,9 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
     }
   };
 
-  // Merge Firestore participants with low-latency WebSocket live telemetry
+  // Merge Firestore participants with low-latency WebSocket live telemetry, ranked by difficulty-weighted points
   const mergedLeaderboard = useMemo(() => {
+    const fallbackDiff: DifficultyType = sessionDoc?.difficulty ?? difficulty;
     const byId: Record<
       string,
       {
@@ -362,6 +416,8 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         cityLabel: string;
         distanceMeters: number;
         progressPct: number;
+        difficulty: DifficultyType;
+        points: number;
         finished: boolean;
       }
     > = {};
@@ -373,17 +429,26 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         cityLabel: p.cityLabel,
         distanceMeters: p.distanceMeters,
         progressPct: p.progressPct,
+        difficulty: fallbackDiff,
+        points: calculateRacePoints(p.distanceMeters, activeSport, fallbackDiff),
         finished: p.finished,
       };
     }
 
     for (const live of Object.values(ws.participants)) {
+      const peerDiff: DifficultyType = live.difficulty ?? fallbackDiff;
+      const peerPoints =
+        typeof live.points === 'number'
+          ? live.points
+          : calculateRacePoints(live.distanceMeters, activeSport, peerDiff);
       byId[live.uid] = {
         uid: live.uid,
         displayName: live.displayName,
         cityLabel: live.cityLabel,
         distanceMeters: live.distanceMeters,
         progressPct: live.progressPct,
+        difficulty: peerDiff,
+        points: peerPoints,
         finished: live.finished,
       };
     }
@@ -395,14 +460,23 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
         cityLabel,
         distanceMeters: tracker.distanceMeters,
         progressPct: tracker.progressPct,
+        difficulty,
+        points: myPoints,
         finished: tracker.status === 'finished',
       };
     }
 
-    return Object.values(byId).sort((a, b) => b.distanceMeters - a.distanceMeters);
+    return Object.values(byId).sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      return b.distanceMeters - a.distanceMeters;
+    });
   }, [
     fsParticipants,
     ws.participants,
+    sessionDoc?.difficulty,
+    difficulty,
+    activeSport,
+    myPoints,
     user,
     activeSessionId,
     displayName,
@@ -417,7 +491,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
       id: 'self',
       label: displayName,
       position: tracker.currentPosition,
-      color: '#EA580C',
+      color: '#4F6F61',
       isCurrentUser: true,
       progressPct: tracker.status === 'idle' ? undefined : tracker.progressPct,
     },
@@ -425,17 +499,19 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <div className="lg:col-span-5 flex flex-col gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <div className="lg:col-span-5 flex flex-col gap-5 kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Global Connect</h2>
+            <h2 className="text-base font-bold text-[#232629] dark:text-[#ecebe4] font-display">
+              Link Arena
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Run or cycle simultaneously with real online athletes around the world matched by difficulty.
+              Match with online trainers worldwide by difficulty tier and earn bonus XP for placing #1.
             </p>
           </div>
           <div className="text-right shrink-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Online Now</div>
-            <div className="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono-tabular">
+            <div className="text-sm font-bold text-[#4f6f61] dark:text-[#8eb3a2] font-mono-tabular">
               {Math.max(1, ws.onlineCount)}
             </div>
           </div>
@@ -485,40 +561,19 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
-                Difficulty Tier
-              </label>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                {(['casual', 'tempo', 'endurance'] as DifficultyType[]).map((tier) => {
-                  const spec = DIFFICULTIES[tier];
-                  const km = sport === 'cycle' ? spec.cycleKm : spec.runKm;
-                  return (
-                    <button
-                      key={tier}
-                      type="button"
-                      onClick={() => setDifficulty(tier)}
-                      className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                        difficulty === tier
-                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                      }`}
-                    >
-                      {spec.label} ({km} km)
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Route choice opens as a no-image modal when starting the race leg */}
 
             <button
               type="button"
               disabled={joining}
-              onClick={() => void joinOrMatchSession()}
-              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              onClick={() => {
+                playTap();
+                void joinOrMatchSession();
+              }}
+              className="kx-btn w-full py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] dark:bg-[#4f6f61] dark:hover:bg-[#5e8272] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <Globe className="w-4 h-4" />
-              {joining ? 'Matching Athletes...' : 'Match & Enter Global Race'}
+              {joining ? 'Searching Trainers...' : 'Enter Link Match'}
             </button>
 
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2">
@@ -556,7 +611,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => void joinOrMatchSession(lobby)}
-                        className="px-3 py-1.5 text-xs font-semibold bg-slate-900 dark:bg-orange-600 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-orange-700 whitespace-nowrap shrink-0"
+                        className="px-3 py-1.5 text-[11px] font-display font-bold bg-[#232629] dark:bg-[#4f6f61] text-[#faf9f5] rounded-[2px] hover:bg-[#383d42] whitespace-nowrap shrink-0"
                       >
                         Join
                       </button>
@@ -571,16 +626,19 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-slate-100 capitalize">
-                  {sessionDoc?.difficulty ?? difficulty} {sessionDoc?.sport ?? sport} Race
+                  {activeSport} Marathon Race
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Target: {formatDistance(targetDistanceMeters)} · {mergedLeaderboard.length} Athlete(s)
+                  {tracker.status === 'idle'
+                    ? `Same radius ${formatDistance(sharedRadiusMeters)} · ${mergedLeaderboard.length} Athlete(s)`
+                    : `${getDifficultyLabel(difficulty)} (${getDifficultyPointsMultiplier(difficulty)}× pts) · ${formatDistance(effectiveTargetMeters)}${chosenRoute ? ` · ${chosenRoute.turns} turns` : ''}`}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   tracker.reset();
+                  setChosenRoute(null);
                   setActiveSessionId(null);
                   setSessionDoc(null);
                 }}
@@ -601,36 +659,45 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
               <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5" />
-                  Live World Leaderboard
+                  Live Points Standings
                 </span>
-                <span className="text-slate-400 dark:text-slate-500 font-normal">Normalized %</span>
+                <span className="text-slate-400 dark:text-slate-500 font-normal">Ranked by pts</span>
               </div>
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {mergedLeaderboard.map((p, idx) => (
                   <div
                     key={p.uid}
-                    className={`p-2.5 rounded-xl border ${
+                    className={`p-2.5 rounded-[2px] border-2 ${
                       p.uid === user?.uid
-                        ? 'border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/30'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                        ? 'border-[#4f6f61] dark:border-[#7ea392] bg-[#e9eeea] dark:bg-[#222d29]'
+                        : 'border-[#232629]/20 dark:border-[#3c434a] bg-[#f3f2ed] dark:bg-[#252a2f]'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-semibold text-[#232629] dark:text-[#ecebe4] truncate">
                         #{idx + 1} {p.displayName} ·{' '}
-                        <span className="font-normal text-slate-500 dark:text-slate-400">{p.cityLabel}</span>
+                        <span className="font-normal text-slate-500 dark:text-slate-400">
+                          {getDifficultyLabel(p.difficulty)}
+                        </span>
                       </span>
-                      <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-200 ml-2 shrink-0">
-                        {formatDistance(p.distanceMeters)} ({Math.round(p.progressPct)}%)
+                      <span className="font-mono-tabular font-bold text-[#232629] dark:text-[#ecebe4] shrink-0">
+                        {p.points} pts
+                        {p.finished ? (idx === 0 ? ' · Won' : ' · Lost') : ''}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
+                    <div className="h-3 bg-[#e4e2da] dark:bg-[#1c2024] border-2 border-[#232629] dark:border-[#4b535c] overflow-hidden mt-2">
                       <div
-                        className={`h-full transition-all duration-300 ${
-                          p.uid === user?.uid ? 'bg-orange-600' : 'bg-slate-700 dark:bg-slate-400'
+                        className={`h-full kx-gauge-fill transition-all duration-300 ${
+                          p.uid === user?.uid ? 'bg-[#4f6f61] dark:bg-[#7ea392]' : 'bg-[#5f7380]'
                         }`}
                         style={{ width: `${Math.min(100, p.progressPct)}%` }}
                       />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-mono-tabular">
+                      <span>{p.cityLabel}</span>
+                      <span>
+                        {formatDistance(p.distanceMeters)} ({Math.round(p.progressPct)}%)
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -684,7 +751,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                       onClick={() => tracker.setDemoSpeedBoost(mult)}
                       className={`px-2 py-0.5 rounded text-[11px] font-mono-tabular ${
                         tracker.demoSpeedBoost === mult
-                          ? 'bg-slate-900 dark:bg-orange-600 text-white'
+                          ? 'bg-[#232629] dark:bg-[#4f6f61] text-[#faf9f5]'
                           : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -698,11 +765,14 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
             {tracker.status === 'idle' && (
               <button
                 type="button"
-                onClick={() => void handleStartRace()}
-                className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
+                onClick={() => {
+                  playTap();
+                  setRouteModalOpen(true);
+                }}
+                className="kx-btn w-full py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
               >
                 <Play className="w-4 h-4" />
-                Start My Race Leg
+                Start Race Leg
               </button>
             )}
 
@@ -712,7 +782,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.pause}
-                    className="py-2.5 px-4 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="kx-btn py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] border-[#232629] dark:border-[#4b535c] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                   >
                     <Pause className="w-4 h-4" />
                     Pause
@@ -721,7 +791,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.resume}
-                    className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                   >
                     <Play className="w-4 h-4" />
                     Resume
@@ -730,7 +800,7 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleFinishRace()}
-                  className="py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                  className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                 >
                   <Square className="w-4 h-4" />
                   Finish Race
@@ -754,11 +824,26 @@ export const ConnectArenaPanel: React.FC<ConnectArenaPanelProps> = ({
           markers={markers}
           finishLine={{ position: localDestination, label: 'Your Distance Target' }}
           soloRoute={{ origin: userCenter, destination: localDestination }}
+          selectedRoutePath={chosenRoute?.path ?? null}
+          selectedRouteIsRoad={chosenRoute?.isRoadSnapped}
           breadcrumbPath={tracker.breadcrumbPath}
           onSoloRouteComputed={setRouteSummary}
           theme={theme}
         />
       </div>
+
+      <RouteChoiceModal
+        open={routeModalOpen}
+        sport={activeSport}
+        origin={userCenter}
+        destination={localDestination}
+        initialDifficulty={difficulty}
+        title="Choose Your Race Route"
+        subtitle="Same finish radius for everyone — pick more turns for higher points."
+        confirmLabel="Start"
+        onClose={() => setRouteModalOpen(false)}
+        onConfirm={(option) => void handleStartRace(option)}
+      />
     </div>
   );
 };

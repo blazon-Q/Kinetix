@@ -51,6 +51,7 @@ import {
 } from '../utils/geo';
 import { MapViewport, type MapRunnerMarker, type RoomRouteLeg } from './MapViewport';
 import { PlaceSearchInput } from './PlaceSearchInput';
+import { playRouteStart, playTap } from '../utils/sound';
 
 interface FriendsRoomPanelProps {
   user: User | null;
@@ -70,7 +71,7 @@ interface FriendsRoomPanelProps {
   theme?: ThemeMode;
 }
 
-const FRIEND_COLORS = ['#EA580C', '#2563EB', '#059669', '#7C3AED', '#DB2777', '#0891B2'];
+const FRIEND_COLORS = ['#4F6F61', '#3B4854', '#6B665B', '#5F7380', '#475560', '#596B63'];
 
 function defaultScheduledTimeValue(): string {
   const d = new Date(Date.now() + 15 * 60000);
@@ -489,6 +490,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
         handleFirestoreError(err, OperationType.UPDATE, `rooms/${roomDoc.id}`);
       }
     }
+    playRouteStart();
     tracker.start();
   };
 
@@ -561,7 +563,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
           id: `live-${m.uid}`,
           label: m.displayName,
           position: tracker.currentPosition,
-          color: '#EA580C',
+          color: '#4F6F61',
           isCurrentUser: true,
           progressPct: tracker.progressPct,
         });
@@ -590,19 +592,21 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <div className="lg:col-span-5 flex flex-col gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <div className="lg:col-span-5 flex flex-col gap-5 kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-5">
         {!activeRoomId ? (
           <>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Friends Room</h2>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <h2 className="text-base font-bold text-[#232629] dark:text-[#ecebe4] font-display">
+                  Squad Room
+                </h2>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <Lock className="w-3.5 h-3.5" />
-                  Invite Only
+                  Passkey Locked
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Trusted locality friends start from their own homes at the set time and race to one AI common finish line.
+                Trusted friends leave from their own homes at the set time and converge on one AI finish beacon.
               </p>
             </div>
 
@@ -728,9 +732,10 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-60"
+                  onClick={() => playTap()}
+                  className="kx-btn w-full py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold disabled:opacity-60"
                 >
-                  {busy ? 'Creating Room...' : 'Create Private Room'}
+                  {busy ? 'Creating Room...' : 'Create Squad Room'}
                 </button>
               </form>
             ) : (
@@ -765,7 +770,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 px-4 bg-slate-900 dark:bg-orange-600 hover:bg-slate-800 dark:hover:bg-orange-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-60"
+                  className="kx-btn w-full py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] dark:bg-[#4f6f61] dark:hover:bg-[#5e8272] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold disabled:opacity-60"
                 >
                   {busy ? 'Verifying...' : 'Enter Private Room'}
                 </button>
@@ -792,7 +797,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveRoomId(rm.id)}
-                        className="px-3 py-1.5 text-xs font-semibold bg-orange-600 text-white rounded-lg hover:bg-orange-700 whitespace-nowrap shrink-0"
+                        className="px-3 py-1.5 text-[11px] font-display font-bold bg-[#4f6f61] text-[#faf9f5] rounded-[2px] hover:bg-[#3f5a4e] whitespace-nowrap shrink-0"
                       >
                         Open
                       </button>
@@ -947,10 +952,10 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
             </div>
 
             {roomDoc?.finishLineName && (
-              <div className="bg-orange-50/70 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900 rounded-xl p-3 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-                  <Flag className="w-3.5 h-3.5 text-orange-600" />
-                  Common Finish Line: {roomDoc.finishLineName}
+              <div className="bg-[#e9eeea] dark:bg-[#222d29] border-2 border-[#4f6f61] dark:border-[#7ea392] rounded-[2px] p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#232629] dark:text-[#ecebe4]">
+                  <Flag className="w-3.5 h-3.5 text-[#4f6f61] dark:text-[#9dbab0]" />
+                  Finish: {roomDoc.finishLineName}
                 </div>
                 {roomDoc.finishLineRationale && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
@@ -1007,7 +1012,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                       onClick={() => tracker.setDemoSpeedBoost(mult)}
                       className={`px-2 py-0.5 rounded text-[11px] font-mono-tabular ${
                         tracker.demoSpeedBoost === mult
-                          ? 'bg-slate-900 dark:bg-orange-600 text-white'
+                          ? 'bg-[#232629] dark:bg-[#4f6f61] text-[#faf9f5]'
                           : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1023,12 +1028,12 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 type="button"
                 disabled={!roomDoc?.finishLineLat}
                 onClick={() => void handleStartRoomRace()}
-                className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="kx-btn w-full py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Play className="w-4 h-4" />
                 {roomDoc?.finishLineLat
-                  ? 'Start Convergence Race'
-                  : 'Generate AI Finish Line First'}
+                  ? 'Start Convergence'
+                  : 'Place AI Finish First'}
               </button>
             )}
 
@@ -1038,7 +1043,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.pause}
-                    className="py-2.5 px-4 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="kx-btn py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] border-[#232629] dark:border-[#4b535c] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                   >
                     <Pause className="w-4 h-4" />
                     Pause
@@ -1047,7 +1052,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                   <button
                     type="button"
                     onClick={tracker.resume}
-                    className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                    className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                   >
                     <Play className="w-4 h-4" />
                     Resume
@@ -1056,7 +1061,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleFinishRoomRace()}
-                  className="py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
+                  className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                 >
                   <Square className="w-4 h-4" />
                   Finish at Line
@@ -1085,7 +1090,7 @@ export const FriendsRoomPanel: React.FC<FriendsRoomPanelProps> = ({
                     id: 'preview-home',
                     label: 'Your Area',
                     position: userCenter,
-                    color: '#EA580C',
+                    color: '#4F6F61',
                     isHome: true,
                   },
                 ]

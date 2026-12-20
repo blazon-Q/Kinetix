@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
@@ -30,9 +30,13 @@ import type {
   SportType,
   ThemeMode,
 } from './types';
+import { calculateActivityXp, computeTrainerProgress } from './utils/gameProgress';
+import { playBadgeUnlock, playTap, playVictory } from './utils/sound';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthModal } from './components/AuthModal';
 import { LandingHome } from './components/LandingHome';
+import { KinetixMark } from './components/BadgeGlyph';
+import { VictoryBanner, type RouteClearedSummary } from './components/VictoryBanner';
 import { SoloTrackerPanel } from './components/SoloTrackerPanel';
 import { ConnectArenaPanel } from './components/ConnectArenaPanel';
 import { FriendsRoomPanel } from './components/FriendsRoomPanel';
@@ -44,7 +48,9 @@ const DEFAULT_CENTER: LatLng = { lat: 37.7749, lng: -122.4194 };
 
 function getInitialTheme(): ThemeMode {
   try {
-    return localStorage.getItem('pacegrid-theme') === 'dark' ? 'dark' : 'light';
+    const saved =
+      localStorage.getItem('kinetix-theme') || localStorage.getItem('pacegrid-theme');
+    return saved === 'dark' ? 'dark' : 'light';
   } catch {
     return 'light';
   }
@@ -60,25 +66,44 @@ export default function App() {
   const [, setUserRefreshTick] = useState(0);
   const [userCenter, setUserCenter] = useState<LatLng>(DEFAULT_CENTER);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [mapsAuthError, setMapsAuthError] = useState<string | null>(null);
 
   const [activities, setActivities] = useState<ActivityRecord[]>([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [victorySummary, setVictorySummary] = useState<RouteClearedSummary | null>(null);
+
+  const trainerProgress = useMemo(() => computeTrainerProgress(activities), [activities]);
 
   // Sync theme to document.documentElement and localStorage
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem('pacegrid-theme', theme);
+      localStorage.setItem('kinetix-theme', theme);
     } catch {
       // Ignore storage errors
     }
   }, [theme]);
 
-  // Listen for Google Maps Platform quota events
+  // Listen for Google Maps Platform quota and authorization events
   useEffect(() => {
     const onQuota = () => setQuotaExceeded(true);
+    const onAuthError = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ code?: string }>).detail;
+      const code = detail?.code;
+      if (code === 'REFERER_NOT_ALLOWED') {
+        setMapsAuthError('REFERER_NOT_ALLOWED');
+      } else if (code === 'ROUTES_PERMISSION_DENIED') {
+        setMapsAuthError((prev) => prev ?? 'ROUTES_PERMISSION_DENIED');
+      } else {
+        setMapsAuthError((prev) => prev ?? 'AUTH_FAILURE');
+      }
+    };
     window.addEventListener('gmp-quota-exceeded', onQuota);
-    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+    window.addEventListener('gmp-auth-error', onAuthError);
+    return () => {
+      window.removeEventListener('gmp-quota-exceeded', onQuota);
+      window.removeEventListener('gmp-auth-error', onAuthError);
+    };
   }, []);
 
   // Auth listener
@@ -115,7 +140,7 @@ export default function App() {
     locateUser();
   }, [locateUser]);
 
-  const loadActivities = useCallback(async (uid: string) => {
+  const loadActivities = useCallback(async (uid: string): Promise<ActivityRecord[]> => {
     setActivitiesLoading(true);
     try {
       const q = query(
@@ -129,6 +154,7 @@ export default function App() {
         ...(d.data() as Omit<ActivityRecord, 'id'>),
       }));
       setActivities(list);
+      return list;
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'activities');
     } finally {
@@ -143,6 +169,7 @@ export default function App() {
   }, [authReady, user, loadActivities]);
 
   const openAuthModal = useCallback((initialTab: 'login' | 'signup' = 'login') => {
+    playTap();
     setAuthInitialTab(initialTab);
     setAuthModalOpen(true);
   }, []);
@@ -158,6 +185,8 @@ export default function App() {
       finishLineLabel?: string;
       rank?: number;
       playerCount?: number;
+      points?: number;
+      outcome?: 'won' | 'lost';
     }) => {
       if (!user) {
         setAuthModalOpen(true);
@@ -167,6 +196,11 @@ export default function App() {
         setMode('settings');
         return;
       }
+      const prevProgress = computeTrainerProgress(activities);
+      const prevUnlockedIds = new Set(
+        prevProgress.badges.filter((b) => b.unlocked).map((b) => b.id)
+      );
+
       const dist = Math.max(0, Math.min(1000000, Number(payload.distanceMeters.toFixed(1))));
       const secs = Math.max(1, Math.min(864000, Math.round(payload.durationSeconds)));
       const avgPaceSecPerKm = dist >= 10 ? Number((secs / (dist / 1000)).toFixed(1)) : 0;
@@ -196,12 +230,43 @@ export default function App() {
           updatedAt: serverTimestamp(),
         });
 
-        await loadActivities(user.uid);
+        const updatedList = await loadActivities(user.uid);
+        const nextProgress = computeTrainerProgress(updatedList);
+        const newBadges = nextProgress.badges.filter(
+          (b) => b.unlocked && !prevUnlockedIds.has(b.id)
+        );
+        const xpEarned = calculateActivityXp({
+          mode: payload.mode,
+          sport: payload.sport,
+          difficulty: payload.difficulty,
+          distanceMeters: dist,
+          rank: payload.rank,
+        });
+
+        if (newBadges.length > 0) {
+          playBadgeUnlock();
+        } else {
+          playVictory();
+        }
+
+        setVictorySummary({
+          title: payload.title,
+          distanceMeters: dist,
+          durationSeconds: secs,
+          xpEarned,
+          points: payload.points,
+          outcome: payload.outcome,
+          rank: payload.rank,
+          playerCount: payload.playerCount,
+          newBadges,
+          leveledUpTo:
+            nextProgress.level > prevProgress.level ? nextProgress.level : undefined,
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, 'activities');
       }
     },
-    [user, loadActivities]
+    [user, activities, loadActivities]
   );
 
   const handleDeleteActivity = useCallback(async (activityId: string) => {
@@ -213,20 +278,12 @@ export default function App() {
     }
   }, []);
 
-  const modeSummary =
-    mode === 'solo'
-      ? 'Track your run or ride with Google Maps routes allocated by difficulty.'
-      : mode === 'connect'
-        ? 'Join live athletes online from around the world in real-time matched races.'
-        : mode === 'room'
-          ? 'Create an invite-only locality room where AI picks a common finish line from every friend’s home.'
-          : '';
-
   if (!authReady) {
     return (
       <ErrorBoundary>
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-          <div className="text-xl font-extrabold tracking-tight font-display">PaceGrid</div>
+        <div className="min-h-screen flex items-center justify-center gap-3 bg-[#f3f2ed] dark:bg-[#14171a] text-[#232629] dark:text-[#ecebe4]">
+          <KinetixMark size={30} />
+          <div className="text-xl font-bold font-display">KINETIX</div>
         </div>
       </ErrorBoundary>
     );
@@ -250,10 +307,12 @@ export default function App() {
     );
   }
 
+  const trainerName = user.displayName || user.email?.split('@')[0] || 'Kinetix Trainer';
+
   return (
     <ErrorBoundary>
       <APIProvider apiKey={MAPS_API_KEY} libraries={['routes', 'places', 'marker']}>
-        <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+        <div className="min-h-screen flex flex-col bg-[#f3f2ed] dark:bg-[#14171a] text-[#232629] dark:text-[#ecebe4] transition-colors">
           {quotaExceeded && (
             <div className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
               <span>
@@ -271,100 +330,143 @@ export default function App() {
             </div>
           )}
 
-          {/* 3-Zone Top Bar Contract */}
-          <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors">
+          {mapsAuthError && !quotaExceeded && (
+            <div className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 px-4 py-2 text-xs flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sticky top-0 z-50 shadow-sm">
+              <span>
+                {mapsAuthError === 'REFERER_NOT_ALLOWED'
+                  ? `Google Maps key does not yet authorize ${window.location.origin}/* — add it under HTTP referrers in Google Cloud Console.`
+                  : mapsAuthError === 'ROUTES_PERMISSION_DENIED'
+                    ? 'Routes API permission denied on your Google Maps key — showing direct path previews until Routes API is enabled.'
+                    : 'Google Maps authorization issue — check your API key HTTP referrer restrictions and enabled APIs (Maps JavaScript, Routes, Places).'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMapsAuthError(null)}
+                className="font-bold underline text-amber-950 dark:text-amber-100 hover:text-amber-800 whitespace-nowrap"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* 3-Zone Top Bar */}
+          <header className="bg-[#faf9f5] dark:bg-[#1c2024] border-b-2 border-[#232629] dark:border-[#4b535c] sticky top-0 z-40 transition-colors">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
               <a
                 href="#solo"
                 onClick={(e) => {
                   e.preventDefault();
+                  playTap();
                   setMode('solo');
                 }}
-                className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 font-display whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2.5 text-lg font-bold text-[#232629] dark:text-[#ecebe4] font-display whitespace-nowrap shrink-0"
               >
-                PaceGrid
+                <KinetixMark size={25} />
+                KINETIX
               </a>
 
-              <nav className="flex items-center gap-6 overflow-x-auto">
+              <nav className="flex items-center gap-5 sm:gap-6 overflow-x-auto">
                 {(
                   [
-                    { id: 'solo', label: 'Solo' },
-                    { id: 'connect', label: 'Connect' },
-                    { id: 'room', label: 'Friends Room' },
-                    { id: 'history', label: 'History' },
+                    { id: 'solo', label: 'Solo Route' },
+                    { id: 'connect', label: 'Link Arena' },
+                    { id: 'room', label: 'Squad Room' },
+                    { id: 'history', label: 'Trainer Log' },
                     { id: 'settings', label: 'Settings' },
                   ] as const
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setMode(item.id)}
-                    className={`py-1 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    onClick={() => {
+                      playTap();
+                      setMode(item.id);
+                    }}
+                    className={`py-1 text-xs font-display font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                       mode === item.id
-                        ? 'border-orange-600 text-slate-900 dark:text-slate-100'
-                        : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'border-[#4f6f61] dark:border-[#8eb3a2] text-[#232629] dark:text-[#ecebe4]'
+                        : 'border-transparent text-[#6a7178] dark:text-[#98a0a8] hover:text-[#232629] dark:hover:text-[#ecebe4]'
                     }`}
                   >
+                    {mode === item.id ? '▸ ' : ''}
                     {item.label}
                   </button>
                 ))}
               </nav>
 
               <div className="shrink-0">
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('solo');
-                      void signOut();
-                    }}
-                    className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {user.displayName?.split(' ')[0] || 'Account'} · Sign Out
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal('login')}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Sign In
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTap();
+                    setMode('solo');
+                    void signOut();
+                  }}
+                  className="px-3.5 py-2 text-[11px] font-display font-bold text-[#232629] dark:text-[#ecebe4] bg-[#e9e7e0] dark:bg-[#252a2f] hover:bg-[#dedbd2] dark:hover:bg-[#31383f] border-2 border-[#232629]/30 dark:border-[#4b535c] rounded-[2px] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {trainerName.split(' ')[0]} · Out
+                </button>
               </div>
             </div>
           </header>
 
           {/* Main Workspace */}
-          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
             {user && !user.emailVerified && mode !== 'settings' && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 rounded-xl px-4 py-2.5 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#ebeae2] dark:bg-[#252a2f] border-2 border-[#232629] dark:border-[#4b535c] text-[#232629] dark:text-[#ecebe4] rounded-[2px] px-4 py-2.5 text-xs">
                 <span>
-                  Please verify your email ({user.email}) to save activities and join multiplayer rooms.
+                  Please verify your email ({user.email}) to save routes and join multiplayer rooms.
                 </span>
                 <button
                   type="button"
                   onClick={() => setMode('settings')}
-                  className="font-semibold underline whitespace-nowrap self-start sm:self-auto"
+                  className="font-bold underline whitespace-nowrap self-start sm:self-auto"
                 >
                   Verify in Settings
                 </button>
               </div>
             )}
 
+            {/* Compact Pixel Trainer HUD Strip */}
             {mode !== 'history' && mode !== 'settings' && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <p className="text-sm text-slate-600 dark:text-slate-400">{modeSummary}</p>
-                {!user && authReady && (
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal('login')}
-                    className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 underline self-start sm:self-auto whitespace-nowrap shrink-0"
-                  >
-                    Sign in with Google or Email to save workouts &amp; join multiplayer
-                  </button>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  setMode('history');
+                }}
+                className="w-full text-left kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:border-[#4f6f61] dark:hover:border-[#8eb3a2] transition-colors"
+              >
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
+                    Lv.{trainerProgress.level}
+                  </span>
+                  <span aria-hidden="true" className="text-[#9fa7ae] dark:text-[#555c63]">
+                    ·
+                  </span>
+                  <span className="font-bold text-[#232629] dark:text-[#ecebe4]">
+                    {trainerProgress.rankTitle}
+                  </span>
+                  <span aria-hidden="true" className="text-[#9fa7ae] dark:text-[#555c63] hidden sm:inline">
+                    ·
+                  </span>
+                  <span className="text-[#5c636a] dark:text-[#98a0a8] hidden sm:inline font-mono-tabular">
+                    Badges {trainerProgress.unlockedCount}/8
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3 flex-1 min-w-[160px] max-w-xs">
+                  <div className="h-3 flex-1 bg-[#e4e2da] dark:bg-[#252a2f] border-2 border-[#232629] dark:border-[#4b535c] overflow-hidden">
+                    <div
+                      className="h-full bg-[#4f6f61] dark:bg-[#7ea392] kx-gauge-fill transition-all duration-300"
+                      style={{ width: `${trainerProgress.levelPct}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-mono-tabular font-bold text-[#4e555b] dark:text-[#b2b9c0] whitespace-nowrap">
+                    {trainerProgress.xpIntoLevel}/{trainerProgress.xpForNextLevel} XP
+                  </span>
+                </div>
+              </button>
             )}
 
             {mode === 'solo' && (
@@ -400,6 +502,7 @@ export default function App() {
 
             {mode === 'history' && (
               <HistoryPanel
+                trainerName={trainerName}
                 activities={activities}
                 loading={activitiesLoading}
                 onDelete={(id) => void handleDeleteActivity(id)}
@@ -421,6 +524,11 @@ export default function App() {
             open={authModalOpen}
             initialTab={authInitialTab}
             onClose={() => setAuthModalOpen(false)}
+          />
+
+          <VictoryBanner
+            summary={victorySummary}
+            onDismiss={() => setVictorySummary(null)}
           />
         </div>
       </APIProvider>

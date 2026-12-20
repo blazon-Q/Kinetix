@@ -2,11 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import {
   Map as GoogleMap,
   AdvancedMarker,
-  Pin,
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
+import { Flag } from 'lucide-react';
 import type { LatLng, RouteSummary, SportType, ThemeMode } from '../types';
+import { haversineMeters } from '../utils/geo';
 
 export interface MapRunnerMarker {
   id: string;
@@ -33,6 +34,8 @@ interface MapViewportProps {
   markers: MapRunnerMarker[];
   finishLine?: { position: LatLng; label: string } | null;
   soloRoute?: { origin: LatLng; destination: LatLng } | null;
+  selectedRoutePath?: LatLng[] | null;
+  selectedRouteIsRoad?: boolean;
   roomRoutes?: RoomRouteLeg[];
   breadcrumbPath?: LatLng[];
   pickModeActive?: boolean;
@@ -42,9 +45,9 @@ interface MapViewportProps {
   onRouteError?: (message: string | null) => void;
 }
 
-const ROUTE_COLORS = ['#EA580C', '#2563EB', '#059669', '#7C3AED', '#DB2777', '#0891B2'];
+const ROUTE_COLORS = ['#4F6F61', '#3B4854', '#6B665B', '#5F7380', '#475560', '#596B63'];
 
-function checkQuotaError(err: unknown) {
+function checkMapsError(err: unknown): 'quota' | 'permission' | 'other' {
   const msg = err instanceof Error ? err.message : String(err);
   if (
     msg.includes('RESOURCE_EXHAUSTED') ||
@@ -52,7 +55,69 @@ function checkQuotaError(err: unknown) {
     msg.includes('429')
   ) {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    return 'quota';
   }
+  if (
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('REQUEST_DENIED') ||
+    msg.includes('ROUTES_COMPUTE_ROUTES') ||
+    msg.includes('RefererNotAllowedMapError') ||
+    msg.includes('ApiNotActivatedMapError')
+  ) {
+    window.dispatchEvent(
+      new CustomEvent('gmp-auth-error', {
+        detail: {
+          code: msg.includes('RefererNotAllowedMapError')
+            ? 'REFERER_NOT_ALLOWED'
+            : 'ROUTES_PERMISSION_DENIED',
+        },
+      })
+    );
+    return 'permission';
+  }
+  return 'other';
+}
+
+function createDashedFallbackPolyline(
+  map: google.maps.Map,
+  path: LatLng[],
+  color: string
+): google.maps.Polyline {
+  return new google.maps.Polyline({
+    map,
+    path,
+    strokeColor: color,
+    strokeOpacity: 0,
+    icons: [
+      {
+        icon: {
+          path: 'M 0,-1 0,1',
+          strokeOpacity: 0.85,
+          strokeWeight: 4,
+          strokeColor: color,
+          scale: 3,
+        },
+        offset: '0',
+        repeat: '14px',
+      },
+    ],
+  });
+}
+
+function buildFallbackSummary(
+  memberId: string,
+  origin: LatLng,
+  destination: LatLng,
+  sport: SportType
+): RouteSummary {
+  const dist = Math.max(50, Math.round(haversineMeters(origin, destination)));
+  const speedMps = sport === 'cycle' ? 5.5 : 2.8;
+  return {
+    memberId,
+    distanceMeters: dist,
+    durationMillis: Math.round((dist / speedMps) * 1000),
+    path: [origin, destination],
+  };
 }
 
 function toLatLngLiteral(pt: unknown): LatLng {
@@ -66,6 +131,8 @@ function toLatLngLiteral(pt: unknown): LatLng {
 const RouteOverlayController: React.FC<{
   sport: SportType;
   soloRoute?: { origin: LatLng; destination: LatLng } | null;
+  selectedRoutePath?: LatLng[] | null;
+  selectedRouteIsRoad?: boolean;
   roomRoutes?: RoomRouteLeg[];
   breadcrumbPath?: LatLng[];
   onSoloRouteComputed?: (summary: RouteSummary) => void;
@@ -74,6 +141,8 @@ const RouteOverlayController: React.FC<{
 }> = ({
   sport,
   soloRoute,
+  selectedRoutePath,
+  selectedRouteIsRoad,
   roomRoutes,
   breadcrumbPath,
   onSoloRouteComputed,
@@ -86,6 +155,8 @@ const RouteOverlayController: React.FC<{
   const polylinesRef = useRef<google.maps.Polyline[]>([]);
   const breadcrumbRef = useRef<google.maps.Polyline | null>(null);
   const lastFetchedKeyRef = useRef<string | null>(null);
+  const routesDeniedRef = useRef(false);
+  const inFlightKeyRef = useRef<string | null>(null);
 
   const onSoloRef = useRef(onSoloRouteComputed);
   const onRoomRef = useRef(onRoomRoutesComputed);
@@ -115,7 +186,12 @@ const RouteOverlayController: React.FC<{
           .join('|')}:${travelMode}`
       : '';
 
-  const activeRequestKey = roomKey || soloKey;
+  const selectedKey =
+    selectedRoutePath && selectedRoutePath.length >= 2
+      ? `selected:${selectedRouteIsRoad ? 'road' : 'dash'}:${selectedRoutePath.length}:${selectedRoutePath[0].lat.toFixed(5)},${selectedRoutePath[0].lng.toFixed(5)}:${selectedRoutePath[Math.floor(selectedRoutePath.length / 2)].lat.toFixed(5)},${selectedRoutePath[Math.floor(selectedRoutePath.length / 2)].lng.toFixed(5)}:${selectedRoutePath[selectedRoutePath.length - 1].lat.toFixed(5)},${selectedRoutePath[selectedRoutePath.length - 1].lng.toFixed(5)}`
+      : '';
+
+  const activeRequestKey = selectedKey || roomKey || soloKey;
 
   useEffect(() => {
     if (!activeRequestKey) {
@@ -125,7 +201,7 @@ const RouteOverlayController: React.FC<{
       return;
     }
 
-    if (!map || !routesLib) return;
+    if (!map) return;
     if (lastFetchedKeyRef.current === activeRequestKey) {
       polylinesRef.current.forEach((p) => {
         if (p.getMap() !== map) p.setMap(map);
@@ -133,9 +209,86 @@ const RouteOverlayController: React.FC<{
       return;
     }
 
-    let cancelled = false;
-    lastFetchedKeyRef.current = activeRequestKey;
+    if (selectedKey && selectedRoutePath && selectedRoutePath.length >= 2) {
+      polylinesRef.current.forEach((p) => p.setMap(null));
+      const poly = selectedRouteIsRoad
+        ? new google.maps.Polyline({
+            map,
+            path: selectedRoutePath,
+            strokeColor: '#4F6F61',
+            strokeOpacity: 0.9,
+            strokeWeight: 5,
+          })
+        : createDashedFallbackPolyline(map, selectedRoutePath, '#4F6F61');
+      polylinesRef.current = [poly];
+      const bounds = new google.maps.LatLngBounds();
+      selectedRoutePath.forEach((pt) => bounds.extend(pt));
+      map.fitBounds(bounds, 52);
+      lastFetchedKeyRef.current = activeRequestKey;
+      return;
+    }
 
+    const applyFallbackPreview = (reason: 'permission' | 'quota' | 'other') => {
+      polylinesRef.current.forEach((p) => p.setMap(null));
+      polylinesRef.current = [];
+
+      if (roomRoutes && roomRoutes.length > 0) {
+        const summaries: Record<string, RouteSummary> = {};
+        const bounds = new google.maps.LatLngBounds();
+        const created: google.maps.Polyline[] = [];
+        roomRoutes.forEach((leg, i) => {
+          const color = leg.color || ROUTE_COLORS[i % ROUTE_COLORS.length];
+          created.push(createDashedFallbackPolyline(map, [leg.origin, leg.destination], color));
+          summaries[leg.memberId] = buildFallbackSummary(
+            leg.memberId,
+            leg.origin,
+            leg.destination,
+            sport
+          );
+          bounds.extend(leg.origin);
+          bounds.extend(leg.destination);
+        });
+        polylinesRef.current = created;
+        map.fitBounds(bounds, 56);
+        onRoomRef.current?.(summaries);
+      } else if (soloRoute) {
+        const line = createDashedFallbackPolyline(
+          map,
+          [soloRoute.origin, soloRoute.destination],
+          '#4F6F61'
+        );
+        polylinesRef.current = [line];
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend(soloRoute.origin);
+        bounds.extend(soloRoute.destination);
+        map.fitBounds(bounds, 48);
+        onSoloRef.current?.(
+          buildFallbackSummary('self', soloRoute.origin, soloRoute.destination, sport)
+        );
+      }
+
+      if (reason === 'permission') {
+        onErrorRef.current?.(
+          'Showing direct path preview — enable Routes API on your Google Maps key for turn-by-turn roads.'
+        );
+      } else if (reason === 'quota') {
+        onErrorRef.current?.('Showing direct path preview — Maps quota reached.');
+      } else {
+        onErrorRef.current?.('Showing direct path preview — road routing unavailable.');
+      }
+    };
+
+    if (routesDeniedRef.current) {
+      lastFetchedKeyRef.current = activeRequestKey;
+      applyFallbackPreview('permission');
+      return;
+    }
+
+    if (!routesLib) return;
+    if (inFlightKeyRef.current === activeRequestKey) return;
+
+    let cancelled = false;
+    inFlightKeyRef.current = activeRequestKey;
     polylinesRef.current.forEach((p) => p.setMap(null));
     polylinesRef.current = [];
     onErrorRef.current?.(null);
@@ -186,6 +339,7 @@ const RouteOverlayController: React.FC<{
           }
 
           if (!cancelled) {
+            lastFetchedKeyRef.current = activeRequestKey;
             polylinesRef.current = createdPolylines;
             map.fitBounds(bounds, 56);
             onRoomRef.current?.(summaries);
@@ -199,6 +353,7 @@ const RouteOverlayController: React.FC<{
           };
           const { routes } = await routesLib.Route.computeRoutes(request);
           if (cancelled) return;
+          lastFetchedKeyRef.current = activeRequestKey;
           const primary = routes?.[0];
           if (primary) {
             const lines = primary.createPolylines();
@@ -224,14 +379,22 @@ const RouteOverlayController: React.FC<{
               path: pathPoints,
             });
           } else {
-            onErrorRef.current?.('No drivable/walkable route found for this path.');
+            applyFallbackPreview('other');
           }
         }
       } catch (err: unknown) {
         if (cancelled) return;
-        checkQuotaError(err);
-        console.error('Route computation failed:', err);
-        onErrorRef.current?.('Unable to load route directions right now.');
+        lastFetchedKeyRef.current = activeRequestKey;
+        const kind = checkMapsError(err);
+        if (kind === 'permission') {
+          routesDeniedRef.current = true;
+        }
+        console.warn('Routes API unavailable, using direct path preview:', err);
+        applyFallbackPreview(kind);
+      } finally {
+        if (inFlightKeyRef.current === activeRequestKey) {
+          inFlightKeyRef.current = null;
+        }
       }
     };
 
@@ -240,7 +403,7 @@ const RouteOverlayController: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [map, routesLib, activeRequestKey, travelMode]);
+  }, [map, routesLib, activeRequestKey, selectedKey, selectedRoutePath, selectedRouteIsRoad, travelMode, sport]);
 
   // Render live GPS breadcrumb trail without re-fetching routes
   useEffect(() => {
@@ -251,8 +414,8 @@ const RouteOverlayController: React.FC<{
     }
     if (!breadcrumbRef.current) {
       breadcrumbRef.current = new google.maps.Polyline({
-        strokeColor: '#EA580C',
-        strokeOpacity: 1,
+        strokeColor: '#232629',
+        strokeOpacity: 0.95,
         strokeWeight: 5,
         zIndex: 20,
       });
@@ -283,6 +446,8 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   markers,
   finishLine,
   soloRoute,
+  selectedRoutePath,
+  selectedRouteIsRoad,
   roomRoutes,
   breadcrumbPath,
   pickModeActive,
@@ -292,7 +457,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   onRouteError,
 }) => {
   return (
-    <div className="relative w-full h-full min-h-[420px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+    <div className="relative w-full h-full min-h-[420px] overflow-hidden kx-card border-[#232629] dark:border-[#4b535c] bg-[#e9e7e0] dark:bg-[#1c2024]">
       <GoogleMap
         mapId="DEMO_MAP_ID"
         colorScheme={theme === 'dark' ? 'DARK' : 'LIGHT'}
@@ -313,6 +478,8 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         <RouteOverlayController
           sport={sport}
           soloRoute={soloRoute}
+          selectedRoutePath={selectedRoutePath}
+          selectedRouteIsRoad={selectedRouteIsRoad}
           roomRoutes={roomRoutes}
           breadcrumbPath={breadcrumbPath}
           onSoloRouteComputed={onSoloRouteComputed}
@@ -324,7 +491,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
           <AdvancedMarker key={m.id} position={m.position} title={m.label}>
             {m.isHome ? (
               <div
-                className="px-2 py-1 rounded-lg text-[11px] font-semibold text-white shadow-md border border-white/80 whitespace-nowrap"
+                className="px-2 py-1 rounded-[2px] text-[10px] font-display font-bold text-[#faf9f5] border-2 border-[#232629] whitespace-nowrap shadow-[2px_2px_0_#23262980]"
                 style={{ backgroundColor: m.color }}
               >
                 {m.label} (Home)
@@ -332,15 +499,15 @@ export const MapViewport: React.FC<MapViewportProps> = ({
             ) : (
               <div className="flex flex-col items-center">
                 <div
-                  className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-white shadow-md border border-white/90 whitespace-nowrap"
-                  style={{ backgroundColor: m.isCurrentUser ? '#EA580C' : m.color }}
+                  className="px-2 py-0.5 rounded-[2px] text-[10px] font-display font-bold text-[#faf9f5] border-2 border-[#232629] whitespace-nowrap shadow-[2px_2px_0_#23262980]"
+                  style={{ backgroundColor: m.isCurrentUser ? '#4F6F61' : m.color }}
                 >
                   {m.label}
                   {m.progressPct !== undefined ? ` · ${Math.round(m.progressPct)}%` : ''}
                 </div>
                 <div
-                  className="w-3 h-3 rounded-full border-2 border-white shadow mt-0.5"
-                  style={{ backgroundColor: m.isCurrentUser ? '#EA580C' : m.color }}
+                  className="w-3 h-3 rounded-[2px] border-2 border-[#faf9f5] shadow mt-0.5"
+                  style={{ backgroundColor: m.isCurrentUser ? '#4F6F61' : m.color }}
                 />
               </div>
             )}
@@ -349,13 +516,13 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 
         {finishLine && (
           <AdvancedMarker position={finishLine.position} title={finishLine.label}>
-            <Pin
-              background="#0F172A"
-              borderColor="#FFFFFF"
-              glyphColor="#F97316"
-              scale={1.25}
-              glyphText="★"
-            />
+            <div className="flex flex-col items-center">
+              <div className="flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-[#232629] text-[#faf9f5] text-[10px] font-display font-bold border-2 border-[#faf9f5] shadow-[2px_2px_0_#23262980] whitespace-nowrap">
+                <Flag className="w-3 h-3 text-[#9dbab0] shrink-0" />
+                <span>{finishLine.label}</span>
+              </div>
+              <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[7px] border-t-[#232629] -mt-px" />
+            </div>
           </AdvancedMarker>
         )}
       </GoogleMap>

@@ -133,6 +133,8 @@ export interface LiveParticipantState {
   progressPct: number;
   paceSecPerKm: number;
   speedKmh: number;
+  difficulty?: DifficultyType;
+  points?: number;
   finished: boolean;
   updatedAt: number;
 }

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import type { User } from 'firebase/auth';
-import { CheckCircle2, MailCheck, Moon, Sun } from 'lucide-react';
+import { CheckCircle2, MailCheck, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { ensureUserDocuments, resendVerificationEmail, signOut } from '../firebase';
+import { isSfxEnabled, playTap, setSfxEnabled } from '../utils/sound';
 import type { ThemeMode } from '../types';
 
 interface SettingsPanelProps {
@@ -21,6 +22,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 }) => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sfxOn, setSfxOn] = useState<boolean>(isSfxEnabled);
+
+  const handleSfxToggle = (next: boolean) => {
+    setSfxOn(next);
+    setSfxEnabled(next);
+    if (next) playTap();
+  };
 
   const handleResend = async () => {
     if (!user) return;
@@ -56,37 +64,40 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-5">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div className="border-b-2 border-slate-200 dark:border-slate-800 pb-4">
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight font-display">
           Settings
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Configure appearance and manage your PaceGrid athlete account.
+          Configure appearance, audio chimes, and manage your Kinetix trainer account.
         </p>
       </div>
 
       {/* Appearance / Theme */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Appearance Theme
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Switch between Light mode for outdoor daylight visibility and Dark mode for night sessions.
+              Switch between bright daylight Light mode and twilight Dark mode across the app and maps.
             </p>
           </div>
 
           <div
-            className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl shrink-0"
+            className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shrink-0"
             role="group"
             aria-label="Theme mode"
           >
             <button
               type="button"
-              onClick={() => onThemeChange('light')}
-              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              onClick={() => {
+                playTap();
+                onThemeChange('light');
+              }}
+              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
                 theme === 'light'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -97,8 +108,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onThemeChange('dark')}
-              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              onClick={() => {
+                playTap();
+                onThemeChange('dark');
+              }}
+              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
                 theme === 'dark'
                   ? 'bg-slate-950 text-slate-100 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -109,16 +123,58 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </button>
           </div>
         </div>
+
+        <div className="border-t border-slate-200 dark:border-slate-800 pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Game Sound Effects
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Play gentle synthesized chimes when starting routes, tapping buttons, or unlocking badges.
+            </p>
+          </div>
+
+          <div
+            className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shrink-0"
+            role="group"
+            aria-label="Sound effects"
+          >
+            <button
+              type="button"
+              onClick={() => handleSfxToggle(true)}
+              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-[2px] transition-colors whitespace-nowrap ${
+                sfxOn
+                  ? 'bg-[#4f6f61] text-[#faf9f5] shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              Sound On
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSfxToggle(false)}
+              className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                !sfxOn
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <VolumeX className="w-3.5 h-3.5" />
+              Muted
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Account & Authentication */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-5 sm:p-6 space-y-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Athlete Account
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            Trainer Account
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Sign in with Google or Email &amp; Password to sync workouts and join multiplayer races.
+            Sign in with Google or Email &amp; Password to save your level, badges, and multiplayer history.
           </p>
         </div>
 
@@ -130,28 +186,28 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto"
+              className="kx-btn px-4 py-2.5 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold whitespace-nowrap self-start sm:self-auto"
             >
-              Log In or Sign Up
+              Log In / Sign Up
             </button>
           </div>
         ) : (
           <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-0.5 min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {user.displayName || 'PaceGrid Athlete'}
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {user.displayName || 'Kinetix Trainer'}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <span className="truncate">{user.email}</span>
                   <span aria-hidden="true">·</span>
                   {user.emailVerified ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Verified
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
                       <MailCheck className="w-3.5 h-3.5" />
                       Email Verification Needed
                     </span>
@@ -162,23 +218,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto"
+                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto"
               >
                 Sign Out
               </button>
             </div>
 
             {!user.emailVerified && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 rounded-xl p-3.5 space-y-2.5">
                 <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                  Verify your email address to unlock saving workouts, global Connect lobbies, and private friend rooms.
+                  Verify your email address to unlock saving routes, Link Arena lobbies, and Squad Rooms.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleResend()}
-                    className="px-3 py-1.5 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition-colors disabled:opacity-60"
+                    className="px-3 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition-colors disabled:opacity-60"
                   >
                     Resend Verification Email
                   </button>
@@ -186,7 +242,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRefresh()}
-                    className="px-3 py-1.5 text-xs font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
+                    className="px-3 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
                   >
                     I&apos;ve Verified — Refresh
                   </button>

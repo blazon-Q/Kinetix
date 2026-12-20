@@ -134,21 +134,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-slate-100 dark:border-slate-800">
+      <div className="w-full max-w-md kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] overflow-hidden">
+        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b-2 border-[#232629]/15 dark:border-[#4b535c]">
           <div>
             <h2
               id="auth-modal-title"
-              className="text-lg font-bold text-slate-900 dark:text-slate-100"
+              className="text-base font-bold text-[#232629] dark:text-[#ecebe4] font-display"
             >
               {tab === 'login'
-                ? 'Welcome back to PaceGrid'
+                ? 'Welcome back'
                 : tab === 'signup'
-                  ? 'Create your athlete account'
-                  : 'Reset your password'}
+                  ? 'Start Kinetix'
+                  : 'Reset password'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Save workouts, join global races, and unlock private friend rooms.
+              Earn XP, collect route badges, and race online or with friends.
             </p>
           </div>
           <button
@@ -274,7 +274,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => switchTab('reset')}
-                      className="text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline"
+                      className="text-xs font-medium text-[#4f6f61] dark:text-[#8eb3a2] hover:underline"
                     >
                       Forgot password?
                     </button>
@@ -342,14 +342,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-60"
+              className="kx-btn w-full py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold disabled:opacity-60"
             >
               {busy
                 ? 'Please wait...'
                 : tab === 'login'
-                  ? 'Log In with Email'
+                  ? '▸ Log In'
                   : tab === 'signup'
-                    ? 'Create Account'
+                    ? '▸ Create Account'
                     : 'Send Reset Link'}
             </button>
 

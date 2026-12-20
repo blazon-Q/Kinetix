@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowRight, MapPin, Moon, Sun } from 'lucide-react';
 import type { ThemeMode } from '../types';
+import { BadgeGlyph, KinetixMark } from './BadgeGlyph';
+import { computeTrainerProgress } from '../utils/gameProgress';
 
 interface LandingHomeProps {
   theme: ThemeMode;
@@ -29,10 +31,10 @@ const ResilientImage: React.FC<ResilientImageProps> = ({
   if (failed) {
     return (
       <div
-        className={`${aspectClass} w-full rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center gap-2 p-6 text-center ${className}`}
+        className={`${aspectClass} w-full bg-[#e9e7e0] dark:bg-[#252a2f] border-b-2 border-[#232629] dark:border-[#4b535c] flex flex-col items-center justify-center gap-2 p-6 text-center ${className}`}
       >
-        <MapPin className="w-6 h-6 text-orange-600" />
-        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <MapPin className="w-6 h-6 text-[#4f6f61] dark:text-[#8eb3a2]" />
+        <span className="text-xs font-display font-bold text-[#232629] dark:text-[#ecebe4]">
           {fallbackTitle}
         </span>
       </div>
@@ -45,10 +47,15 @@ const ResilientImage: React.FC<ResilientImageProps> = ({
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${aspectClass} w-full object-cover ${className}`}
+      className={`${aspectClass} w-full object-cover pixel-art ${className}`}
     />
   );
 };
+
+const PREVIEW_BADGES = computeTrainerProgress([]).badges.map((b) => ({
+  ...b,
+  unlocked: true,
+}));
 
 export const LandingHome: React.FC<LandingHomeProps> = ({
   theme,
@@ -57,41 +64,30 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
   onSignUp,
 }) => {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      {/* 3-Zone Top Bar Contract */}
-      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors">
+    <div className="min-h-screen flex flex-col bg-[#f3f2ed] dark:bg-[#14171a] text-[#232629] dark:text-[#ecebe4] transition-colors">
+      {/* 3-Zone Top Bar */}
+      <header className="bg-[#faf9f5]/95 dark:bg-[#1c2024]/95 backdrop-blur-sm border-b-2 border-[#232629] dark:border-[#4b535c] sticky top-0 z-40 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a
             href="#overview"
-            className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 font-display whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#232629] dark:text-[#ecebe4] font-display whitespace-nowrap shrink-0"
           >
-            PaceGrid
+            <KinetixMark size={26} />
+            KINETIX
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-400">
-            <a
-              href="#overview"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
+          <nav className="hidden md:flex items-center gap-7 text-xs font-display text-[#555c63] dark:text-[#a2a9b0]">
+            <a href="#overview" className="hover:text-[#232629] dark:hover:text-[#ecebe4] transition-colors whitespace-nowrap shrink-0">
               Overview
             </a>
-            <a
-              href="#modes"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Game Modes
+            <a href="#modes" className="hover:text-[#232629] dark:hover:text-[#ecebe4] transition-colors whitespace-nowrap shrink-0">
+              Modes
             </a>
-            <a
-              href="#routing"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Maps &amp; AI
+            <a href="#badges" className="hover:text-[#232629] dark:hover:text-[#ecebe4] transition-colors whitespace-nowrap shrink-0">
+              Badges
             </a>
-            <a
-              href="#how-it-works"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              How It Works
+            <a href="#how-it-works" className="hover:text-[#232629] dark:hover:text-[#ecebe4] transition-colors whitespace-nowrap shrink-0">
+              Guide
             </a>
           </nav>
 
@@ -99,7 +95,7 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             <button
               type="button"
               onClick={onLogin}
-              className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="kx-btn px-4 py-2 text-xs font-display font-bold text-[#faf9f5] bg-[#232629] hover:bg-[#383d42] dark:bg-[#4f6f61] dark:hover:bg-[#5e8272] border-[#232629] dark:border-[#7ea392] whitespace-nowrap shrink-0"
             >
               Log In
             </button>
@@ -111,32 +107,31 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
         {/* Hero Split */}
         <section
           id="overview"
-          className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-12 lg:pt-14 lg:pb-16"
+          className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-12 lg:pt-12 lg:pb-16"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
             <div className="lg:col-span-5 flex flex-col justify-between gap-6">
               <div className="space-y-5">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span>Real-World Running &amp; Cycling</span>
+                <div className="flex items-center gap-2 text-xs font-display text-[#4f6f61] dark:text-[#8eb3a2]">
+                  <span>▸ Pixel Adventure</span>
                   <span aria-hidden="true">·</span>
-                  <span>Live GPS &amp; Google Maps</span>
+                  <span>Real Maps &amp; XP</span>
                 </div>
 
                 <h1
-                  className="font-display font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-[1.08]"
+                  className="font-display font-bold text-[#232629] dark:text-[#ecebe4] leading-[1.12]"
                   style={{
-                    fontSize: 'clamp(2.25rem, 4vw, 3.65rem)',
+                    fontSize: 'clamp(1.85rem, 3.3vw, 2.85rem)',
                     textWrap: 'balance',
                   }}
                 >
-                  Turn every street into a live multiplayer race.
+                  Explore your city. Level up every mile.
                 </h1>
 
-                <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                  PaceGrid pairs live GPS route tracking with real-time multiplayer racing.
-                  Run solo on mapped difficulty loops, match with athletes online around the world,
-                  or open an invite-only Friends Room where AI picks one common finish line from
-                  every friend’s front door.
+                <p className="text-base text-[#4e555b] dark:text-[#b2b9c0] leading-relaxed max-w-xl">
+                  Kinetix turns your neighborhood streets into a calm pixel-style route map. Clear
+                  Solo Routes to earn XP and badges, match online players worldwide in Link Arena,
+                  or open a private Squad Room where AI chooses one shared finish beacon.
                 </p>
               </div>
 
@@ -145,43 +140,43 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
                   <button
                     type="button"
                     onClick={onSignUp}
-                    className="px-6 py-3 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                    className="kx-btn px-6 py-3 text-xs font-display font-bold text-[#faf9f5] bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
-                    Sign Up &amp; Enter App
+                    ▸ Start Journey
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={onLogin}
-                    className="px-5 py-3 text-sm font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                    className="kx-btn px-5 py-3 text-xs font-display font-bold text-[#232629] dark:text-[#ecebe4] bg-[#faf9f5] dark:bg-[#1c2024] hover:bg-[#e9e7e0] dark:hover:bg-[#252a2f] border-[#232629] dark:border-[#4b535c] whitespace-nowrap shrink-0"
                   >
                     Log In
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#5c636a] dark:text-[#98a0a8]">
                   <span>Google &amp; Email Sign-Up</span>
                   <span aria-hidden="true">·</span>
-                  <span>Solo, Global Connect &amp; Private Rooms</span>
+                  <span>8 Pixel Badges</span>
                   <span aria-hidden="true">·</span>
-                  <span>Light &amp; Dark Map Themes</span>
+                  <span>Light &amp; Dark Modes</span>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 min-h-[300px]">
+            <div className="lg:col-span-7 relative overflow-hidden kx-card border-[#232629] dark:border-[#4b535c] bg-[#e9e7e0] dark:bg-[#1c2024] min-h-[310px]">
               <ResilientImage
-                src="/src/assets/images/hero_runners_city_1797519178363.jpg"
-                alt="Runners and a road cyclist moving along a sunlit waterfront avenue at golden hour"
-                fallbackTitle="Live City Run & Cycle Routes"
+                src="/src/assets/images/kinetix_px_hero_1797690784351.jpg"
+                alt="Pixel art lakeside park running path with a runner and cyclist passing a stone bridge"
+                fallbackTitle="Kinetix Lakeside Pixel Route"
                 aspectClass="aspect-[16/9] lg:h-full"
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-5 sm:p-6">
-                <p className="text-sm font-semibold text-white">
-                  Run or cycle on real neighborhood roads, tracked live meter by meter.
+              <div className="absolute inset-x-0 bottom-0 bg-[#1c2024]/88 border-t-2 border-[#232629] px-5 py-3.5">
+                <p className="text-xs font-display text-[#faf9f5]">
+                  Real streets mapped as your route world — on foot or bike.
                 </p>
-                <div className="flex items-center gap-2 text-xs text-slate-200 mt-1">
+                <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#c8cdd2] mt-1">
                   <span>Casual 2–5 km</span>
                   <span aria-hidden="true">·</span>
                   <span>Tempo 5–15 km</span>
@@ -192,197 +187,191 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             </div>
           </div>
 
-          {/* 4-Column Quantitative Overview Strip */}
-          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          {/* 4-Column Stat Strip */}
+          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#232629]/20 dark:divide-[#4b535c] kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] overflow-hidden">
             <div className="p-5 space-y-1">
-              <div className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-slate-100">
+              <div className="text-2xl font-display font-bold text-[#232629] dark:text-[#ecebe4]">
                 03
               </div>
-              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Playable Modes
+              <div className="text-xs font-bold text-[#232629] dark:text-[#ecebe4]">
+                Game Modes
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Solo, Connect, and Friends Room
-              </div>
-            </div>
-            <div className="p-5 space-y-1">
-              <div className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-slate-100">
-                2–30 km
-              </div>
-              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Difficulty Allocation
-              </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Scaled automatically for Run or Cycle
+              <div className="text-xs text-[#5c636a] dark:text-[#98a0a8]">
+                Solo Route, Link Arena, Squad Room
               </div>
             </div>
             <div className="p-5 space-y-1">
-              <div className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-slate-100">
-                Live GPS
+              <div className="text-2xl font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
+                08
               </div>
-              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Google Maps Routing
+              <div className="text-xs font-bold text-[#232629] dark:text-[#ecebe4]">
+                Pixel Badges
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Road &amp; pedestrian paths with search
+              <div className="text-xs text-[#5c636a] dark:text-[#98a0a8]">
+                Fill your case by logging miles
               </div>
             </div>
             <div className="p-5 space-y-1">
-              <div className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-slate-100">
+              <div className="text-2xl font-display font-bold text-[#232629] dark:text-[#ecebe4]">
+                2–30
+              </div>
+              <div className="text-xs font-bold text-[#232629] dark:text-[#ecebe4]">
+                Kilometer Tiers
+              </div>
+              <div className="text-xs text-[#5c636a] dark:text-[#98a0a8]">
+                Scaled for runners and cyclists
+              </div>
+            </div>
+            <div className="p-5 space-y-1">
+              <div className="text-2xl font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
                 12
               </div>
-              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Athletes Per Room
+              <div className="text-xs font-bold text-[#232629] dark:text-[#ecebe4]">
+                Players / Room
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Real-time WebSocket progress sync
+              <div className="text-xs text-[#5c636a] dark:text-[#98a0a8]">
+                Real-time progress sync
               </div>
             </div>
           </div>
         </section>
 
-        {/* Asymmetric Bento Showcase: Game Modes & Maps */}
+        {/* Pixel Art Modes Showcase */}
         <section
           id="modes"
-          className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 py-14 lg:py-20 transition-colors"
+          className="border-t-2 border-[#232629]/15 dark:border-[#2e353b] bg-[#ebeae2]/65 dark:bg-[#181c20] py-14 lg:py-20 transition-colors"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <div className="text-xs font-medium text-orange-600 dark:text-orange-400">
-                Inside the Application
+              <div className="text-xs font-display text-[#4f6f61] dark:text-[#8eb3a2]">
+                ▸ Choose Your Path
               </div>
               <h2
-                className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100"
+                className="font-display text-xl sm:text-2xl font-bold text-[#232629] dark:text-[#ecebe4]"
                 style={{ textWrap: 'balance' }}
               >
-                Three ways to move, mapped to your exact pace and company.
+                Three ways to play across your real neighborhood map.
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                Whether you want quiet solo distance tracking, international competition, or a
-                private race converging from your neighbors’ homes, every mode runs on real maps.
+              <p className="text-sm sm:text-base text-[#4e555b] dark:text-[#a2a9b0] leading-relaxed">
+                Train alone for XP, enter live global races in Link Arena, or start a private
+                passkey-locked Squad Room where friends meet at one AI finish flag.
               </p>
             </div>
 
-            {/* Row 1: Wide Map Convergence (7) + Global Connect Road Athlete (5) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <article className="lg:col-span-7 flex flex-col justify-between bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <article className="lg:col-span-7 flex flex-col justify-between kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] overflow-hidden">
                 <ResilientImage
-                  src="/src/assets/images/showcase_map_routes_1797519177936.jpg"
-                  alt="Overhead architectural city street map with distinct orange and blue running paths converging on a central park pin"
-                  fallbackTitle="Multi-Home Route Convergence Map"
-                  aspectClass="aspect-[16/10]"
+                  src="/src/assets/images/kinetix_px_map_1797690784807.jpg"
+                  alt="Top-down pixel art town map with dashed routes converging on a central plaza flag"
+                  fallbackTitle="Squad Room Convergence Map"
+                  aspectClass="aspect-[4/3] sm:aspect-[16/10]"
                 />
-                <div className="p-6 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span>Mode 03</span>
+                <div className="p-6 space-y-2.5 border-t-2 border-[#232629] dark:border-[#4b535c]">
+                  <div className="flex items-center gap-2 text-xs font-mono-tabular text-[#5c636a] dark:text-[#98a0a8]">
+                    <span>Squad Room</span>
                     <span aria-hidden="true">·</span>
-                    <span>Invite-Only Privacy</span>
+                    <span>Passkey Locked</span>
                     <span aria-hidden="true">·</span>
-                    <span>AI Common Finish Line</span>
+                    <span>AI Finish Beacon</span>
                   </div>
-                  <h3 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-                    01. Friends Room — Start from your own homes, finish together
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#232629] dark:text-[#ecebe4]">
+                    01. Squad Room — Converge from home
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Create a locked neighborhood room with a secret passkey so strangers cannot
-                    join. Each friend pins their home start address, sets the scheduled start time,
-                    and lets AI select one balanced park, plaza, or landmark finish line with
-                    individual Google Maps routes drawn for every person.
+                  <p className="text-sm text-[#4e555b] dark:text-[#b2b9c0] leading-relaxed">
+                    Create a private room locked with a secret passkey so strangers cannot enter.
+                    Every friend sets their home start point and AI selects one fair central park or
+                    plaza finish flag with routes plotted for everyone.
                   </p>
                 </div>
               </article>
 
-              <article className="lg:col-span-5 flex flex-col justify-between bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <article className="lg:col-span-5 flex flex-col justify-between kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] overflow-hidden">
                 <ResilientImage
-                  src="/src/assets/images/showcase_road_athlete_1797519178664.jpg"
-                  alt="Distance runner pacing along a scenic coastal road at dawn"
-                  fallbackTitle="Global Connect Dawn Race"
+                  src="/src/assets/images/kinetix_px_solo_clean_1797690803104.jpg"
+                  alt="Pixel art runner crossing a stone arch bridge over a misty forest stream"
+                  fallbackTitle="Solo Route Trail"
                   aspectClass="aspect-[4/3]"
                 />
-                <div className="p-6 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span>Mode 02</span>
+                <div className="p-6 space-y-2.5 border-t-2 border-[#232629] dark:border-[#4b535c]">
+                  <div className="flex items-center gap-2 text-xs font-mono-tabular text-[#5c636a] dark:text-[#98a0a8]">
+                    <span>Solo Route</span>
                     <span aria-hidden="true">·</span>
-                    <span>Worldwide Matchmaking</span>
+                    <span>XP &amp; Pace Meter</span>
                   </div>
-                  <h3 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-                    02. Global Connect — Race live across time zones
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#232629] dark:text-[#ecebe4]">
+                    02. Solo Route — Own pace
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Enter open matchmaking lobbies by sport and difficulty tier. Athletes running
-                    or cycling in different cities race together in real time on a normalized
-                    percentage leaderboard.
+                  <p className="text-sm text-[#4e555b] dark:text-[#b2b9c0] leading-relaxed">
+                    Choose Casual, Tempo, or Endurance and Kinetix maps a real-world target from
+                    your GPS pin. Finish the route to earn XP and build your rank.
                   </p>
                 </div>
               </article>
             </div>
 
-            {/* Row 2: Solo Tracking & Saved History (5) + Friends Finish Photo (7) */}
-            <div id="routing" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <article className="lg:col-span-5 flex flex-col justify-between bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <article className="lg:col-span-5 flex flex-col justify-between kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-6 space-y-6">
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span>Mode 01 &amp; History</span>
+                  <div className="flex items-center gap-2 text-xs font-mono-tabular text-[#5c636a] dark:text-[#98a0a8]">
+                    <span>Link Arena</span>
                     <span aria-hidden="true">·</span>
-                    <span>Live GPS Telemetry</span>
+                    <span>Online Matchmaking</span>
                   </div>
-                  <h3 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-                    03. Solo Route Tracking &amp; Personal Logbook
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#232629] dark:text-[#ecebe4]">
+                    03. Link Arena — Race online
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Pick Casual, Tempo, or Endurance and PaceGrid draws a matching Google Maps loop
-                    from your current GPS position—or search any landmark as your finish pin. Live
-                    telemetry tracks distance covered, elapsed time, pace or speed, and saves your
-                    completed sessions to your personal History.
+                  <p className="text-sm text-[#4e555b] dark:text-[#b2b9c0] leading-relaxed">
+                    Match with runners and cyclists online across different cities by sport and
+                    tier. Watch live progress bars head-to-head and earn bonus XP for placing #1.
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="pt-4 border-t-2 border-[#232629]/15 dark:border-[#4b535c] space-y-4">
                   <div className="grid grid-cols-3 gap-3 text-xs">
                     <div>
-                      <div className="text-slate-500 dark:text-slate-400">Casual</div>
-                      <div className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-                        2 km / 5 km
+                      <div className="text-[#5c636a] dark:text-[#98a0a8] font-medium">Casual</div>
+                      <div className="font-mono-tabular font-bold text-[#232629] dark:text-[#ecebe4] mt-0.5">
+                        2 / 5 km
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500 dark:text-slate-400">Tempo</div>
-                      <div className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-                        5 km / 15 km
+                      <div className="text-[#5c636a] dark:text-[#98a0a8] font-medium">Tempo</div>
+                      <div className="font-mono-tabular font-bold text-[#232629] dark:text-[#ecebe4] mt-0.5">
+                        5 / 15 km
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500 dark:text-slate-400">Endurance</div>
-                      <div className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-                        10 km / 30 km
+                      <div className="text-[#5c636a] dark:text-[#98a0a8] font-medium">Endurance</div>
+                      <div className="font-mono-tabular font-bold text-[#232629] dark:text-[#ecebe4] mt-0.5">
+                        10 / 30 km
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={onSignUp}
-                    className="w-full py-2.5 px-4 bg-slate-900 dark:bg-orange-600 hover:bg-slate-800 dark:hover:bg-orange-700 text-white text-sm font-semibold rounded-xl transition-colors"
+                    className="kx-btn w-full py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] dark:bg-[#4f6f61] dark:hover:bg-[#5e8272] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold"
                   >
-                    Create Account to Start Tracking
+                    Create Account
                   </button>
                 </div>
               </article>
 
-              <div className="lg:col-span-7 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 min-h-[300px]">
+              <div className="lg:col-span-7 relative overflow-hidden kx-card border-[#232629] dark:border-[#4b535c] min-h-[300px]">
                 <ResilientImage
-                  src="/src/assets/images/showcase_friends_finish_1797519180411.jpg"
-                  alt="Four friends in running gear celebrating together at a sunlit neighborhood park plaza finish line"
-                  fallbackTitle="Meet Friends at the Common Finish Line"
+                  src="/src/assets/images/kinetix_px_squad_1797690784659.jpg"
+                  alt="Three pixel art athletes meeting beside a stone park pavilion and flag marker"
+                  fallbackTitle="Meet Friends at the Finish Flag"
                   aspectClass="aspect-[4/3] lg:h-full"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-6">
-                  <div className="text-sm font-semibold text-white">
-                    Synchronized start times, shared neighborhood finish line
+                <div className="absolute inset-x-0 bottom-0 bg-[#1c2024]/88 border-t-2 border-[#232629] px-5 py-4">
+                  <div className="text-xs font-display text-[#faf9f5]">
+                    Start at the countdown, meet at the flag
                   </div>
-                  <p className="text-xs text-slate-200 mt-1 max-w-lg">
-                    Everyone leaves their own street at the countdown and meets in person at the
-                    AI-selected landmark.
+                  <p className="text-xs text-[#c8cdd2] mt-1 max-w-lg">
+                    Everyone departs their own front door and converges on one shared neighborhood
+                    landmark.
                   </p>
                 </div>
               </div>
@@ -390,84 +379,117 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
           </div>
         </section>
 
-        {/* How It Works */}
+        {/* Pixel Badge Case Preview */}
+        <section id="badges" className="max-w-7xl mx-auto px-4 sm:px-6 pt-14 lg:pt-20">
+          <div className="kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1.5 max-w-xl">
+                <div className="text-xs font-display text-[#4f6f61] dark:text-[#8eb3a2]">
+                  ▸ Badge Case
+                </div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#232629] dark:text-[#ecebe4]">
+                  Collect all 8 pixel route badges.
+                </h2>
+              </div>
+              <span className="text-xs font-mono-tabular font-bold text-[#5c636a] dark:text-[#98a0a8]">
+                Lv. 1 → 99 · Real GPS Distance XP
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+              {PREVIEW_BADGES.map((badge) => (
+                <div
+                  key={badge.id}
+                  className="border-2 border-[#232629]/25 dark:border-[#4b535c] bg-[#f3f2ed] dark:bg-[#252a2f] p-3 flex flex-col items-center text-center gap-2 rounded-[2px]"
+                >
+                  <BadgeGlyph badge={badge} size={38} />
+                  <div className="text-[11px] font-display font-bold text-[#232629] dark:text-[#ecebe4]">
+                    {badge.name}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* How to Play */}
         <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20">
           <div className="space-y-8">
             <div className="max-w-xl space-y-2">
-              <div className="text-xs font-medium text-orange-600 dark:text-orange-400">
-                Getting Started
+              <div className="text-xs font-display text-[#4f6f61] dark:text-[#8eb3a2]">
+                ▸ Quick Start
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                From front page to starting line in under a minute.
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#232629] dark:text-[#ecebe4]">
+                From title screen to starting line.
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#232629]/20 dark:divide-[#4b535c] kx-card border-[#232629] dark:border-[#4b535c] bg-[#faf9f5] dark:bg-[#1c2024] overflow-hidden">
               <div className="p-6 space-y-2">
-                <div className="text-xs font-mono-tabular font-bold text-orange-600 dark:text-orange-400">
+                <div className="text-xs font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
                   01
                 </div>
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                  Sign up with Google or Email
+                <h3 className="font-display text-sm font-bold text-[#232629] dark:text-[#ecebe4]">
+                  Build your profile
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Create your athlete profile in one click with Google or register with email and
-                  password to enter the PaceGrid app immediately.
+                <p className="text-sm text-[#4e555b] dark:text-[#a2a9b0] leading-relaxed">
+                  Sign in with Google or Email &amp; Password to unlock the live map, XP bar, and
+                  8-slot badge case.
                 </p>
               </div>
               <div className="p-6 space-y-2">
-                <div className="text-xs font-mono-tabular font-bold text-orange-600 dark:text-orange-400">
+                <div className="text-xs font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
                   02
                 </div>
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                  Pick Run or Cycle &amp; Difficulty
+                <h3 className="font-display text-sm font-bold text-[#232629] dark:text-[#ecebe4]">
+                  Pick mode &amp; tier
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Select Casual, Tempo, or Endurance to allocate your route distance automatically,
-                  then choose Solo, Global Connect, or Friends Room.
+                <p className="text-sm text-[#4e555b] dark:text-[#a2a9b0] leading-relaxed">
+                  Choose Run or Cycle and set Casual, Tempo, or Endurance across Solo Route, Link
+                  Arena, or Squad Room.
                 </p>
               </div>
               <div className="p-6 space-y-2">
-                <div className="text-xs font-mono-tabular font-bold text-orange-600 dark:text-orange-400">
+                <div className="text-xs font-display font-bold text-[#4f6f61] dark:text-[#8eb3a2]">
                   03
                 </div>
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                  Track Live &amp; Save Every Split
+                <h3 className="font-display text-sm font-bold text-[#232629] dark:text-[#ecebe4]">
+                  Clear &amp; rank up
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Watch your live breadcrumb path and opponents move on Google Maps, finish at the
-                  target line, and store your run in History.
+                <p className="text-sm text-[#4e555b] dark:text-[#a2a9b0] leading-relaxed">
+                  Track your live line on the map, finish routes for XP, and climb from Rookie
+                  Runner to Grand Champion.
                 </p>
               </div>
             </div>
 
-            {/* Final Conversion Callout */}
-            <div className="bg-slate-900 dark:bg-slate-900 border border-slate-800 rounded-2xl p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            {/* Final CTA */}
+            <div className="kx-card bg-[#232629] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-2 max-w-xl">
                 <h2
-                  className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                  className="font-display text-xl sm:text-2xl font-bold text-[#faf9f5]"
                   style={{ textWrap: 'balance' }}
                 >
-                  Ready to enter PaceGrid?
+                  Ready to press start on Kinetix?
                 </h2>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Sign up or log in to unlock live solo GPS tracking, global multiplayer lobbies,
-                  private friend rooms, and Light or Dark map themes.
+                <p className="text-sm text-[#c4c9ce] leading-relaxed">
+                  Sign up or log in to enter the map, earn XP on real neighborhood streets, and run
+                  with players near or far.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={onSignUp}
-                  className="px-6 py-3 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="kx-btn px-6 py-3 text-xs font-display font-bold text-[#232629] bg-[#f3f2ed] hover:bg-white border-[#0e1012] inline-flex items-center gap-2 whitespace-nowrap"
                 >
-                  Sign Up Free
+                  ▸ Start Journey
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={onLogin}
-                  className="px-5 py-3 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors whitespace-nowrap"
+                  className="kx-btn px-5 py-3 text-xs font-display font-bold text-[#faf9f5] bg-[#4f6f61] hover:bg-[#5e8272] border-[#0e1012] whitespace-nowrap"
                 >
                   Log In
                 </button>
@@ -477,41 +499,42 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
         </section>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-3">
-            <span className="font-display font-bold text-slate-900 dark:text-slate-100">
-              PaceGrid
+      {/* Footer */}
+      <footer className="border-t-2 border-[#232629]/15 dark:border-[#2e353b] bg-[#faf9f5] dark:bg-[#1c2024] transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5c636a] dark:text-[#98a0a8]">
+          <div className="flex items-center gap-2.5">
+            <KinetixMark size={20} />
+            <span className="font-display font-bold text-[#232629] dark:text-[#ecebe4]">
+              KINETIX
             </span>
             <span aria-hidden="true">·</span>
-            <span>Real-world multiplayer running &amp; cycling</span>
+            <span>Real-world run &amp; cycle adventure</span>
           </div>
 
           <div className="flex items-center gap-5">
-            <a href="#overview" className="hover:text-slate-900 dark:hover:text-slate-100">
+            <a href="#overview" className="hover:text-[#232629] dark:hover:text-[#ecebe4]">
               Overview
             </a>
-            <a href="#modes" className="hover:text-slate-900 dark:hover:text-slate-100">
+            <a href="#modes" className="hover:text-[#232629] dark:hover:text-[#ecebe4]">
               Modes
             </a>
-            <a href="#how-it-works" className="hover:text-slate-900 dark:hover:text-slate-100">
-              How It Works
+            <a href="#badges" className="hover:text-[#232629] dark:hover:text-[#ecebe4]">
+              Badges
             </a>
             <button
               type="button"
               onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border-2 border-[#232629]/25 dark:border-[#4b535c] text-[#232629] dark:text-[#ecebe4] hover:bg-[#e9e7e0] dark:hover:bg-[#252a2f] font-display text-[11px] font-bold rounded-[2px] transition-colors whitespace-nowrap"
             >
               {theme === 'dark' ? (
                 <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  Light Mode
+                  <Sun className="w-3.5 h-3.5" />
+                  Light
                 </>
               ) : (
                 <>
                   <Moon className="w-3.5 h-3.5" />
-                  Dark Mode
+                  Dark
                 </>
               )}
             </button>

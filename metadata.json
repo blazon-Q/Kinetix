@@ -1,6 +1,6 @@
 {
-  "name": "PaceGrid — Multiplayer Real-World Run & Cycle Game",
-  "description": "Connect with athletes worldwide or race friends from your own homes to an AI-generated common finish line with real-time GPS tracking and Google Maps.",
+  "name": "Kinetix — Real-World Run & Cycle Adventure",
+  "description": "Explore real-world routes, level up your trainer profile, earn route badges, race athletes online, or meet friends at an AI finish beacon on Google Maps.",
   "requestFramePermissions": ["geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

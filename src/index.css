@@ -3,30 +3,79 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Silkscreen', 'JetBrains Mono', ui-monospace, monospace;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #f3f2ed;
+    color: #232629;
     -webkit-font-smoothing: antialiased;
     transition: background-color 180ms ease, color 180ms ease;
   }
 
   html.dark body {
-    background-color: #020617;
-    color: #f1f5f9;
+    background-color: #14171a;
+    color: #ecebe4;
   }
 
-  h1, h2, h3, h4, .font-display {
+  .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   .font-mono-tabular {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Crisp pixel-art rendering for generated scenes and badge sprites */
+.pixel-art {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Handheld pixel dialog box & tactile button surfaces (neutral ink + hard offset shadow) */
+.kx-card {
+  border-width: 2px;
+  border-radius: 2px;
+  box-shadow: 4px 4px 0 #2326291f;
+}
+
+html.dark .kx-card {
+  box-shadow: 4px 4px 0 #07090b99;
+}
+
+.kx-btn {
+  border-width: 2px;
+  border-radius: 2px;
+  box-shadow: 3px 3px 0 #23262947;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 120ms ease;
+}
+
+html.dark .kx-btn {
+  box-shadow: 3px 3px 0 #050608cc;
+}
+
+.kx-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #23262947;
+}
+
+.kx-btn:disabled {
+  box-shadow: none;
+}
+
+/* Segmented handheld RPG gauge bar overlay */
+.kx-gauge-fill {
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0px,
+    transparent 8px,
+    rgba(255, 255, 255, 0.22) 8px,
+    rgba(255, 255, 255, 0.22) 10px
+  );
 }

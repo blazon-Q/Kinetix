@@ -420,7 +420,7 @@ Compute a fair common finish coordinate near the group centroid (or slightly off
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`PaceGrid server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Kinetix server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

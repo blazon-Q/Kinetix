@@ -1,8 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Bike, Footprints, LocateFixed, Pause, Play, RotateCcw, Square } from 'lucide-react';
 import {
-  DIFFICULTIES,
-  getTargetDistanceMeters,
   type DifficultyType,
   type LatLng,
   type RouteSummary,
@@ -14,10 +12,22 @@ import {
   formatDistance,
   formatDuration,
   formatPaceOrSpeed,
+  getSharedRouteRadiusMeters,
+  haversineMeters,
   offsetCoordinate,
 } from '../utils/geo';
 import { MapViewport, type MapRunnerMarker } from './MapViewport';
 import { PlaceSearchInput } from './PlaceSearchInput';
+import {
+  RouteChoiceModal,
+  type ChosenRouteOption,
+} from './RouteChoiceModal';
+import {
+  calculateRacePoints,
+  getDifficultyLabel,
+  getDifficultyPointsMultiplier,
+} from '../utils/gameProgress';
+import { playRouteStart, playTap } from '../utils/sound';
 
 interface SoloTrackerPanelProps {
   userCenter: LatLng;
@@ -31,6 +41,7 @@ interface SoloTrackerPanelProps {
     distanceMeters: number;
     durationSeconds: number;
     finishLineLabel?: string;
+    points?: number;
   }) => Promise<void>;
   onRequireSignIn: () => void;
   theme?: ThemeMode;
@@ -53,22 +64,30 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
   const [pickMode, setPickMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [routeModalOpen, setRouteModalOpen] = useState(false);
+  const [chosenRoute, setChosenRoute] = useState<ChosenRouteOption | null>(null);
 
-  const targetDistanceMeters = getTargetDistanceMeters(sport, difficulty);
+  // Same displacement / radius for Easy, Medium, and Hard — only the turns change
+  const sharedRadiusMeters = getSharedRouteRadiusMeters(sport);
 
   const destination = useMemo(() => {
     if (customFinish) return customFinish.coords;
-    // Offset point ~85% of target straight-line distance so road distance matches target closely
-    return offsetCoordinate(userCenter, targetDistanceMeters * 0.85, bearingDeg);
-  }, [customFinish, userCenter, targetDistanceMeters, bearingDeg]);
+    return offsetCoordinate(userCenter, sharedRadiusMeters, bearingDeg);
+  }, [customFinish, userCenter, sharedRadiusMeters, bearingDeg]);
 
-  const effectiveTargetMeters = routeSummary?.distanceMeters || targetDistanceMeters;
+  const activeDisplacementMeters = useMemo(
+    () => Math.round(haversineMeters(userCenter, destination)),
+    [userCenter, destination]
+  );
+
+  const effectiveTargetMeters =
+    chosenRoute?.distanceMeters || routeSummary?.distanceMeters || activeDisplacementMeters;
 
   const tracker = useActivityTracker({
     origin: userCenter,
     sport,
     targetDistanceMeters: effectiveTargetMeters,
-    routePath: routeSummary?.path ?? [],
+    routePath: chosenRoute?.path ?? routeSummary?.path ?? [],
   });
 
   const handleMapClick = useCallback(
@@ -89,14 +108,16 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
     setSaving(true);
     setSavedBanner(null);
     try {
+      const points = calculateRacePoints(tracker.distanceMeters, sport, difficulty);
       await onSaveActivity({
         mode: 'solo',
         sport,
         difficulty,
-        title: `Solo ${DIFFICULTIES[difficulty].label} ${sport === 'cycle' ? 'Ride' : 'Run'}`,
+        title: `Solo ${getDifficultyLabel(difficulty)} ${sport === 'cycle' ? 'Ride' : 'Run'}`,
         distanceMeters: tracker.distanceMeters,
         durationSeconds: tracker.elapsedSeconds,
         finishLineLabel: customFinish?.label || 'Local Route Target',
+        points,
       });
       setSavedBanner('Activity saved to your History.');
     } finally {
@@ -109,7 +130,7 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
       id: 'self',
       label: 'You',
       position: tracker.currentPosition,
-      color: '#EA580C',
+      color: '#4F6F61',
       isCurrentUser: true,
       progressPct: tracker.status === 'idle' ? undefined : tracker.progressPct,
     },
@@ -117,11 +138,13 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <div className="lg:col-span-4 flex flex-col gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <div className="lg:col-span-4 flex flex-col gap-5 kx-card bg-[#faf9f5] dark:bg-[#1c2024] border-[#232629] dark:border-[#4b535c] p-5">
         <div className="space-y-1">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Solo Tracking</h2>
+          <h2 className="text-base font-bold text-[#232629] dark:text-[#ecebe4] font-display">
+            Solo Route
+          </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Live GPS tracking with a Google Maps route matched to your difficulty.
+            Clear a mapped route matched to your tier to earn Trainer XP and unlock badges.
           </p>
         </div>
 
@@ -132,7 +155,10 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
             <button
               type="button"
               disabled={tracker.status !== 'idle'}
-              onClick={() => setSport('run')}
+              onClick={() => {
+                setChosenRoute(null);
+                setSport('run');
+              }}
               className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                 sport === 'run'
                   ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
@@ -145,7 +171,10 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
             <button
               type="button"
               disabled={tracker.status !== 'idle'}
-              onClick={() => setSport('cycle')}
+              onClick={() => {
+                setChosenRoute(null);
+                setSport('cycle');
+              }}
               className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                 sport === 'cycle'
                   ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
@@ -158,34 +187,7 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           </div>
         </div>
 
-        {/* Difficulty Selector */}
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
-            Difficulty &amp; Distance Allocation
-          </label>
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-            {(['casual', 'tempo', 'endurance'] as DifficultyType[]).map((tier) => {
-              const spec = DIFFICULTIES[tier];
-              const km = sport === 'cycle' ? spec.cycleKm : spec.runKm;
-              return (
-                <button
-                  key={tier}
-                  type="button"
-                  disabled={tracker.status !== 'idle'}
-                  onClick={() => setDifficulty(tier)}
-                  className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                    difficulty === tier
-                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  } disabled:opacity-60`}
-                >
-                  {spec.label} ({km} km)
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{DIFFICULTIES[difficulty].description}</p>
-        </div>
+        {/* Route picker appears only in a modal when the player hits Start */}
 
         {/* Destination Picker */}
         <div className="space-y-2">
@@ -197,9 +199,10 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
                 disabled={tracker.status !== 'idle'}
                 onClick={() => {
                   setCustomFinish(null);
+                  setChosenRoute(null);
                   setBearingDeg((b) => (b + 75) % 360);
                 }}
-                className="text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 font-medium whitespace-nowrap disabled:opacity-50"
+                className="text-[#4f6f61] dark:text-[#8eb3a2] hover:underline font-medium whitespace-nowrap disabled:opacity-50"
               >
                 Rotate Route
               </button>
@@ -217,12 +220,15 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           <PlaceSearchInput
             placeholder="Search a custom finish landmark..."
             locationBias={userCenter}
-            onPlaceSelected={(coords, label) => setCustomFinish({ coords, label })}
+            onPlaceSelected={(coords, label) => {
+              setChosenRoute(null);
+              setCustomFinish({ coords, label });
+            }}
           />
 
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
             <span>
-              Planned: {formatDistance(effectiveTargetMeters)}
+              Radius: {formatDistance(activeDisplacementMeters)}
             </span>
             <button
               type="button"
@@ -236,22 +242,22 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
         </div>
 
         {/* Live Telemetry Block */}
-        <div className="bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-800 text-white rounded-xl p-4 space-y-4">
+        <div className="bg-[#232629] dark:bg-[#111417] border-2 border-[#232629] dark:border-[#4b535c] text-[#faf9f5] rounded-[2px] p-4 space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <div className="text-[11px] text-slate-400">Distance</div>
+              <div className="text-[11px] text-[#9fa7ae]">Distance</div>
               <div className="text-lg font-bold font-mono-tabular">
                 {formatDistance(tracker.distanceMeters)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">Elapsed</div>
+              <div className="text-[11px] text-[#9fa7ae]">Elapsed</div>
               <div className="text-lg font-bold font-mono-tabular">
                 {formatDuration(tracker.elapsedSeconds)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[11px] text-[#9fa7ae]">
                 {sport === 'cycle' ? 'Speed' : 'Pace'}
               </div>
               <div className="text-lg font-bold font-mono-tabular">
@@ -261,13 +267,17 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex justify-between text-[11px] text-slate-300 font-mono-tabular">
-              <span>Route Progress</span>
+            <div className="flex justify-between text-[11px] text-[#c8cdd2] font-mono-tabular font-bold">
+              <span>
+                {tracker.status === 'idle'
+                  ? 'Route Gauge'
+                  : `${getDifficultyLabel(difficulty)} (${getDifficultyPointsMultiplier(difficulty)}×) · ${calculateRacePoints(tracker.distanceMeters, sport, difficulty)} pts`}
+              </span>
               <span>{Math.round(tracker.progressPct)}%</span>
             </div>
-            <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div className="h-3.5 bg-[#343a40] border-2 border-[#4b535c] overflow-hidden">
               <div
-                className="h-full bg-orange-500 transition-all duration-300"
+                className="h-full bg-[#7ea392] kx-gauge-fill transition-all duration-300"
                 style={{ width: `${tracker.progressPct}%` }}
               />
             </div>
@@ -295,7 +305,7 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
                     onClick={() => tracker.setDemoSpeedBoost(mult)}
                     className={`px-2 py-0.5 rounded text-[11px] font-mono-tabular ${
                       tracker.demoSpeedBoost === mult
-                        ? 'bg-slate-900 dark:bg-orange-600 text-white'
+                        ? 'bg-[#232629] dark:bg-[#4f6f61] text-[#faf9f5]'
                         : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
@@ -309,11 +319,14 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           {tracker.status === 'idle' && (
             <button
               type="button"
-              onClick={tracker.start}
-              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
+              onClick={() => {
+                playTap();
+                setRouteModalOpen(true);
+              }}
+              className="kx-btn w-full py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
             >
               <Play className="w-4 h-4" />
-              Start {sport === 'cycle' ? 'Ride' : 'Run'}
+              Start {sport === 'cycle' ? 'Ride' : 'Route'}
             </button>
           )}
 
@@ -322,8 +335,11 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
               {tracker.status === 'running' ? (
                 <button
                   type="button"
-                  onClick={tracker.pause}
-                  className="py-2.5 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
+                  onClick={() => {
+                    playTap();
+                    tracker.pause();
+                  }}
+                  className="kx-btn py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] border-[#232629] dark:border-[#4b535c] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                 >
                   <Pause className="w-4 h-4" />
                   Pause
@@ -331,8 +347,11 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={tracker.resume}
-                  className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
+                  onClick={() => {
+                    playTap();
+                    tracker.resume();
+                  }}
+                  className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
                 >
                   <Play className="w-4 h-4" />
                   Resume
@@ -342,10 +361,10 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
                 type="button"
                 onClick={() => void handleFinishAndSave()}
                 disabled={saving}
-                className="py-2.5 px-4 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                className="kx-btn py-2.5 px-4 bg-[#4f6f61] hover:bg-[#3f5a4e] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Square className="w-4 h-4" />
-                {saving ? 'Saving...' : 'Finish & Save'}
+                {saving ? 'Saving...' : 'Finish'}
               </button>
             </div>
           )}
@@ -353,11 +372,15 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           {tracker.status === 'finished' && (
             <button
               type="button"
-              onClick={tracker.reset}
-              className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
+              onClick={() => {
+                playTap();
+                setChosenRoute(null);
+                tracker.reset();
+              }}
+              className="kx-btn w-full py-2.5 px-4 bg-[#232629] hover:bg-[#383d42] border-[#232629] dark:border-[#4b535c] text-[#faf9f5] text-xs font-display font-bold flex items-center justify-center gap-2"
             >
               <RotateCcw className="w-4 h-4" />
-              New Solo Session
+              New Solo Route
             </button>
           )}
 
@@ -389,6 +412,8 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
             label: customFinish?.label || 'Finish Target',
           }}
           soloRoute={{ origin: userCenter, destination }}
+          selectedRoutePath={chosenRoute?.path ?? null}
+          selectedRouteIsRoad={chosenRoute?.isRoadSnapped}
           breadcrumbPath={tracker.breadcrumbPath}
           pickModeActive={pickMode}
           onMapClick={handleMapClick}
@@ -397,6 +422,25 @@ export const SoloTrackerPanel: React.FC<SoloTrackerPanelProps> = ({
           theme={theme}
         />
       </div>
+
+      <RouteChoiceModal
+        open={routeModalOpen}
+        sport={sport}
+        origin={userCenter}
+        destination={destination}
+        initialDifficulty={difficulty}
+        title="Choose Your Route"
+        subtitle="Same finish radius — harder routes add more turns and award more points."
+        confirmLabel="Start"
+        onClose={() => setRouteModalOpen(false)}
+        onConfirm={(option) => {
+          setDifficulty(option.difficulty);
+          setChosenRoute(option);
+          setRouteModalOpen(false);
+          playRouteStart();
+          tracker.start();
+        }}
+      />
     </div>
   );
 };

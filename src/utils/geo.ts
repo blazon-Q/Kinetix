@@ -58,6 +58,91 @@ export function offsetCoordinate(origin: LatLng, distanceMeters: number, bearing
   };
 }
 
+export function bearingDegrees(a: LatLng, b: LatLng): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+export function getSharedRouteRadiusMeters(sport: 'run' | 'cycle'): number {
+  return sport === 'cycle' ? 5000 : 2000;
+}
+
+/**
+ * Generates intermediate detour waypoints between origin and destination so all
+ * difficulties share the EXACT same displacement/radius while varying turns and path shape.
+ */
+export function buildRouteWaypoints(
+  origin: LatLng,
+  destination: LatLng,
+  difficulty: 'casual' | 'tempo' | 'endurance'
+): LatLng[] {
+  if (difficulty === 'casual') return [];
+  const dist = haversineMeters(origin, destination);
+  if (dist < 40) return [];
+  const brng = bearingDegrees(origin, destination);
+
+  const specs =
+    difficulty === 'tempo'
+      ? [
+          { t: 0.34, lateralFactor: 0.22 },
+          { t: 0.68, lateralFactor: -0.17 },
+        ]
+      : [
+          { t: 0.2, lateralFactor: 0.3 },
+          { t: 0.42, lateralFactor: -0.32 },
+          { t: 0.64, lateralFactor: 0.32 },
+          { t: 0.82, lateralFactor: -0.25 },
+        ];
+
+  return specs.map(({ t, lateralFactor }) => {
+    const along = offsetCoordinate(origin, dist * t, brng);
+    const perpBrng = (brng + (lateralFactor >= 0 ? 90 : -90) + 360) % 360;
+    return offsetCoordinate(along, dist * Math.abs(lateralFactor), perpBrng);
+  });
+}
+
+export function buildRouteOptionPath(
+  origin: LatLng,
+  destination: LatLng,
+  difficulty: 'casual' | 'tempo' | 'endurance'
+): LatLng[] {
+  return [origin, ...buildRouteWaypoints(origin, destination, difficulty), destination];
+}
+
+export function computePolylineDistanceMeters(path: LatLng[]): number {
+  let total = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    total += haversineMeters(path[i], path[i + 1]);
+  }
+  return Math.round(total);
+}
+
+export function countSignificantTurns(path: LatLng[], thresholdDeg = 28): number {
+  if (path.length < 3) return 0;
+  let turns = 0;
+  let prevBrng = bearingDegrees(path[0], path[1]);
+  let lastTurnIdx = 0;
+  for (let i = 1; i < path.length - 1; i++) {
+    const segLen = haversineMeters(path[i], path[i + 1]);
+    if (segLen < 12) continue;
+    const nextBrng = bearingDegrees(path[i], path[i + 1]);
+    const diff = Math.abs(((nextBrng - prevBrng + 540) % 360) - 180);
+    if (diff >= thresholdDeg && i - lastTurnIdx >= 1) {
+      turns += 1;
+      lastTurnIdx = i;
+      prevBrng = nextBrng;
+    }
+  }
+  return turns;
+}
+
 export async function sha256Hex(input: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(input);
