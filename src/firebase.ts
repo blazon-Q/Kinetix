@@ -1,10 +1,13 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -26,7 +29,18 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+// Keep signed-in users remembered across reloads, tab closes, and browser restarts
+export const authPersistenceReady: Promise<void> = setPersistence(
+  auth,
+  indexedDBLocalPersistence
+)
+  .catch(() => setPersistence(auth, browserLocalPersistence))
+  .catch((err) => {
+    console.warn('Could not enable persistent auth storage:', err);
+  });
+
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -94,7 +108,16 @@ void testConnection();
 export async function signInWithGoogle(): Promise<User> {
   const cred = await signInWithPopup(auth, googleProvider);
   const user = cred.user;
-  await ensureUserDocuments(user);
+  // Refresh the ID token so Firestore immediately sees email_verified == true
+  try {
+    await user.getIdToken(true);
+  } catch (tokenErr) {
+    console.warn('Could not refresh ID token after Google sign-in:', tokenErr);
+  }
+  // Do not block or fail Google sign-in if the initial profile sync hits a transient Firestore error
+  void ensureUserDocuments(user).catch((syncErr) => {
+    console.warn('Post-login profile sync deferred:', syncErr);
+  });
   return user;
 }
 
@@ -144,6 +167,11 @@ export async function ensureUserDocuments(user: User): Promise<void> {
   }
 
   const task = (async () => {
+    try {
+      await user.getIdToken();
+    } catch {
+      // Proceed with cached token
+    }
     const userRef = doc(db, 'users', user.uid);
     const athleteRef = doc(db, 'athletes', user.uid);
     const displayName =

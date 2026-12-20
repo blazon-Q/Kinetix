@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { Menu, X } from 'lucide-react';
 import {
   addDoc,
   collection,
@@ -16,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  authPersistenceReady,
   db,
   ensureUserDocuments,
   handleFirestoreError,
@@ -46,6 +48,14 @@ import { SettingsPanel } from './components/SettingsPanel';
 const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
 const DEFAULT_CENTER: LatLng = { lat: 37.7749, lng: -122.4194 };
 
+const NAV_ITEMS: ReadonlyArray<{ id: GameMode; label: string }> = [
+  { id: 'solo', label: 'Solo Route' },
+  { id: 'connect', label: 'Link Arena' },
+  { id: 'room', label: 'Squad Room' },
+  { id: 'history', label: 'Trainer Log' },
+  { id: 'settings', label: 'Settings' },
+];
+
 function getInitialTheme(): ThemeMode {
   try {
     const saved =
@@ -56,13 +66,25 @@ function getInitialTheme(): ThemeMode {
   }
 }
 
+const VALID_MODES: ReadonlyArray<GameMode> = ['solo', 'connect', 'room', 'history', 'settings'];
+
+function getInitialMode(): GameMode {
+  try {
+    const saved = localStorage.getItem('kinetix-mode') as GameMode | null;
+    return saved && VALID_MODES.includes(saved) ? saved : 'solo';
+  } catch {
+    return 'solo';
+  }
+}
+
 export default function App() {
-  const [mode, setMode] = useState<GameMode>('solo');
+  const [mode, setMode] = useState<GameMode>(getInitialMode);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<'login' | 'signup'>('login');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [, setUserRefreshTick] = useState(0);
   const [userCenter, setUserCenter] = useState<LatLng>(DEFAULT_CENTER);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
@@ -83,6 +105,25 @@ export default function App() {
       // Ignore storage errors
     }
   }, [theme]);
+
+  // Remember the player's last active view for seamless return visits
+  useEffect(() => {
+    try {
+      localStorage.setItem('kinetix-mode', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [mode]);
+
+  // Close mobile menu on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   // Listen for Google Maps Platform quota and authorization events
   useEffect(() => {
@@ -106,18 +147,44 @@ export default function App() {
     };
   }, []);
 
-  // Auth listener
+  // Wait for persisted auth session before deciding whether to show LandingHome
   useEffect(() => {
+    let active = true;
+    let hydrated = false;
+
     const unsub = onAuthStateChanged(auth, (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser && nextUser.emailVerified) {
-        void ensureUserDocuments(nextUser);
-      } else if (!nextUser) {
+      if (nextUser) {
+        setAuthModalOpen(false);
+        setAuthReady(true);
+        if (nextUser.emailVerified) {
+          void ensureUserDocuments(nextUser).catch((err) => {
+            console.warn('Initial profile sync failed:', err);
+          });
+        }
+      } else {
         setActivities([]);
+        if (hydrated) {
+          setAuthReady(true);
+        }
       }
     });
-    return unsub;
+
+    void authPersistenceReady
+      .then(() => auth.authStateReady())
+      .catch(() => undefined)
+      .finally(() => {
+        if (!active) return;
+        hydrated = true;
+        setUser(auth.currentUser);
+        setAuthReady(true);
+      });
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const locateUser = useCallback(() => {
@@ -351,30 +418,38 @@ export default function App() {
 
           {/* 3-Zone Top Bar */}
           <header className="bg-[#faf9f5] dark:bg-[#1c2024] border-b-2 border-[#232629] dark:border-[#4b535c] sticky top-0 z-40 transition-colors">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-              <a
-                href="#solo"
-                onClick={(e) => {
-                  e.preventDefault();
-                  playTap();
-                  setMode('solo');
-                }}
-                className="inline-flex items-center gap-2.5 text-lg font-bold text-[#232629] dark:text-[#ecebe4] font-display whitespace-nowrap shrink-0"
-              >
-                <KinetixMark size={25} />
-                KINETIX
-              </a>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 md:gap-8">
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTap();
+                    setMobileMenuOpen(true);
+                  }}
+                  aria-label="Open navigation menu"
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls="mobile-nav-drawer"
+                  className="md:hidden inline-flex items-center justify-center w-9 h-9 bg-[#e9e7e0] dark:bg-[#252a2f] hover:bg-[#dedbd2] dark:hover:bg-[#31383f] border-2 border-[#232629]/30 dark:border-[#4b535c] rounded-[2px] text-[#232629] dark:text-[#ecebe4] transition-colors shrink-0"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
 
-              <nav className="flex items-center gap-5 sm:gap-6 overflow-x-auto">
-                {(
-                  [
-                    { id: 'solo', label: 'Solo Route' },
-                    { id: 'connect', label: 'Link Arena' },
-                    { id: 'room', label: 'Squad Room' },
-                    { id: 'history', label: 'Trainer Log' },
-                    { id: 'settings', label: 'Settings' },
-                  ] as const
-                ).map((item) => (
+                <a
+                  href="#solo"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    playTap();
+                    setMode('solo');
+                  }}
+                  className="inline-flex items-center gap-2.5 text-lg font-bold text-[#232629] dark:text-[#ecebe4] font-display whitespace-nowrap shrink-0"
+                >
+                  <KinetixMark size={25} />
+                  KINETIX
+                </a>
+              </div>
+
+              <nav className="hidden md:flex items-center gap-5 lg:gap-6">
+                {NAV_ITEMS.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -399,6 +474,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     playTap();
+                    setMobileMenuOpen(false);
                     setMode('solo');
                     void signOut();
                   }}
@@ -409,6 +485,89 @@ export default function App() {
               </div>
             </div>
           </header>
+
+          {/* Mobile Left Slide-Out Drawer */}
+          {mobileMenuOpen && (
+            <div
+              className="fixed inset-0 z-50 md:hidden flex"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation menu"
+            >
+              <div
+                className="fixed inset-0 bg-[#14171a]/65 backdrop-blur-[1px]"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+              <aside
+                id="mobile-nav-drawer"
+                className="relative z-10 w-64 max-w-[82vw] h-full bg-[#faf9f5] dark:bg-[#1c2024] border-r-2 border-[#232629] dark:border-[#7ea392] flex flex-col shadow-[6px_0_0_rgba(20,23,26,0.25)]"
+              >
+                <div className="px-4 h-16 border-b-2 border-[#232629] dark:border-[#4b535c] flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-base font-bold font-display text-[#232629] dark:text-[#ecebe4]">
+                    <KinetixMark size={22} />
+                    KINETIX
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="inline-flex items-center justify-center w-8 h-8 border-2 border-[#232629]/30 dark:border-[#4b535c] rounded-[2px] text-[#232629] dark:text-[#ecebe4] hover:bg-[#e9e7e0] dark:hover:bg-[#252a2f]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="px-4 py-3 border-b border-[#232629]/15 dark:border-[#4b535c]/60 bg-[#f3f2ed] dark:bg-[#14171a]/60">
+                  <div className="text-xs font-display font-bold text-[#232629] dark:text-[#ecebe4] truncate">
+                    {trainerName}
+                  </div>
+                  <div className="text-[11px] font-mono-tabular text-[#4f6f61] dark:text-[#8eb3a2] mt-0.5">
+                    Lv.{trainerProgress.level} · {trainerProgress.rankTitle}
+                  </div>
+                </div>
+
+                <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
+                  {NAV_ITEMS.map((item) => {
+                    const active = mode === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          playTap();
+                          setMode(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-3 text-xs font-display font-bold rounded-[2px] border-2 transition-colors ${
+                          active
+                            ? 'bg-[#4f6f61] border-[#232629] dark:border-[#8eb3a2] text-[#faf9f5]'
+                            : 'bg-transparent border-transparent text-[#232629] dark:text-[#ecebe4] hover:bg-[#e9e7e0] dark:hover:bg-[#252a2f]'
+                        }`}
+                      >
+                        {active ? '▸ ' : ''}
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="p-3 border-t-2 border-[#232629]/20 dark:border-[#4b535c]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTap();
+                      setMobileMenuOpen(false);
+                      setMode('solo');
+                      void signOut();
+                    }}
+                    className="kx-btn w-full py-2.5 px-3 text-xs font-display font-bold bg-[#e9e7e0] dark:bg-[#252a2f] hover:bg-[#dedbd2] dark:hover:bg-[#31383f] border-[#232629] dark:border-[#4b535c] text-[#232629] dark:text-[#ecebe4]"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </aside>
+            </div>
+          )}
 
           {/* Main Workspace */}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-4">

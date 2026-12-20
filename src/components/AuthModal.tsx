@@ -15,12 +15,37 @@ interface AuthModalProps {
 
 type AuthTab = 'login' | 'signup' | 'reset';
 
-function mapFirebaseAuthError(err: unknown): string {
+function mapFirebaseAuthError(err: unknown, provider: 'google' | 'email' = 'email'): string {
   const code = (err as { code?: string })?.code || '';
   const message = err instanceof Error ? err.message : String(err);
 
+  if (code === 'auth/unauthorized-domain' || message.includes('unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `This domain (${host}) is not authorized for Google Sign-In yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
   if (code === 'auth/operation-not-allowed' || message.includes('operation-not-allowed')) {
+    if (provider === 'google') {
+      return 'Google Sign-In is disabled in Firebase Console. Enable it under Authentication → Sign-in method → Google.';
+    }
     return 'Email/Password sign-in needs to be enabled in your Firebase Console (Authentication → Sign-in method → Email/Password). You can still sign in with Google right now.';
+  }
+  if (code === 'auth/popup-blocked' || message.includes('popup-blocked')) {
+    return 'Your browser blocked the Google sign-in popup. Allow popups for this site and tap Continue with Google again.';
+  }
+  if (code === 'auth/cancelled-popup-request' || message.includes('cancelled-popup-request')) {
+    return 'Sign-in popup was interrupted. Please tap Continue with Google once and wait.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google sign-in popup was closed before completing.';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'An account already exists with this email using a different sign-in method. Please log in with Email & Password.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error during sign-in. Check your connection or disable any blocker interfering with Google Auth.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Browser storage or third-party cookies are blocked. Open this app in a standard browser tab and try again.';
   }
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
     return 'Incorrect email or password. Please check your credentials and try again.';
@@ -34,13 +59,12 @@ function mapFirebaseAuthError(err: unknown): string {
   if (code === 'auth/invalid-email') {
     return 'Please enter a valid email address.';
   }
-  if (code === 'auth/popup-closed-by-user') {
-    return 'Google sign-in popup was closed before completing.';
-  }
   if (code === 'auth/too-many-requests') {
     return 'Too many attempts. Please wait a moment before trying again.';
   }
-  return 'Authentication failed. Please try again.';
+  return code
+    ? `Authentication failed (${code}). Please try again.`
+    : 'Authentication failed. Please try again.';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -82,7 +106,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       await signInWithGoogle();
       onClose();
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err));
+      console.error('Google sign-in error:', err);
+      setErrorMsg(mapFirebaseAuthError(err, 'google'));
     } finally {
       setBusy(false);
     }
@@ -121,7 +146,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setInfoMsg('Password reset link sent. Check your inbox.');
       }
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err));
+      console.error('Email auth error:', err);
+      setErrorMsg(mapFirebaseAuthError(err, 'email'));
     } finally {
       setBusy(false);
     }

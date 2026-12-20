@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BadgeDef } from '../utils/gameProgress';
+import kinetixLogo from '../assets/images/kinetix_game_logo_1797782047895.jpg';
 
 interface BadgeGlyphProps {
   badge: BadgeDef;
@@ -170,31 +171,14 @@ export const BadgeGlyph: React.FC<BadgeGlyphProps> = ({ badge, size = 40 }) => {
   return renderPixelGrid(rows, palette, size, badge.unlocked ? 1 : 0.45);
 };
 
-// Original Kinetix pixel-art stride chevron emblem (no circular ball motif, simple ink + sage palette)
-const KINETIX_LOGO_PIXELS = [
-  '.BBBBBBBBBB.',
-  'BLFFFFFFFFFB',
-  'BFLFFFFFFAFB',
-  'BFFFBBFFAAFB',
-  'BFFFFBBFFFFB',
-  'BFFFFFBBFFFB',
-  'BFFFFFBBFFFB',
-  'BFFFFBBFFFFB',
-  'BFFFBBFFFFFB',
-  'BFFDFFFFFFFB',
-  'BFFFFFFFFFDB',
-  '.BBBBBBBBBB.',
-];
-
-export const KinetixMark: React.FC<{ size?: number }> = ({ size = 24 }) =>
-  renderPixelGrid(
-    KINETIX_LOGO_PIXELS,
-    {
-      B: '#1E2226',
-      F: '#4F6F61',
-      L: '#7C9B8D',
-      A: '#F3F2ED',
-      D: '#354A41',
-    },
-    size
-  );
+export const KinetixMark: React.FC<{ size?: number }> = ({ size = 24 }) => (
+  <img
+    src={kinetixLogo}
+    alt="Kinetix logo"
+    width={size}
+    height={size}
+    referrerPolicy="no-referrer"
+    style={{ width: size, height: size }}
+    className="pixel-art rounded-[2px] border border-[#232629] dark:border-[#7ea392] object-cover shrink-0 inline-block"
+  />
+);
